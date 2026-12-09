@@ -104,13 +104,13 @@ interface CheckoutState {
   initiateMonerisPreload: (
     cartItems: any[],
     cartSubtotal: number,
-    rewardsOptions?: { redeem_rewards?: boolean; redeemed_points?: number },
+    rewardsOptions?: { redeem_rewards?: boolean; redeemed_points?: number; coupon_code?: string | null },
     guestVerificationToken?: string | null,
   ) => Promise<boolean>;
   submitInteracOrder: (
     cartItems: any[],
     cartSubtotal: number,
-    rewardsOptions?: { redeem_rewards?: boolean; redeemed_points?: number },
+    rewardsOptions?: { redeem_rewards?: boolean; redeemed_points?: number; coupon_code?: string | null },
     guestVerificationToken?: string | null,
   ) => Promise<boolean>;
   finalizeMonerisPayment: () => Promise<boolean>;
@@ -249,7 +249,7 @@ export const useCheckoutStore = create<CheckoutState>((set, get) => ({
   initiateMonerisPreload: async (
     cartItems: any[],
     _subtotal?: number,
-    rewardsOptions?: { redeem_rewards?: boolean; redeemed_points?: number },
+    rewardsOptions?: { redeem_rewards?: boolean; redeemed_points?: number; coupon_code?: string | null },
     guestVerificationToken?: string | null,
   ) => {
     const { formData, validateForm } = get();
@@ -298,6 +298,7 @@ export const useCheckoutStore = create<CheckoutState>((set, get) => ({
         notes: formData.specialInstructions.trim(),
         redeem_rewards: Boolean(rewardsOptions?.redeem_rewards),
         redeemed_points: rewardsOptions?.redeem_rewards ? (rewardsOptions?.redeemed_points || 0) : 0,
+        coupon_code: rewardsOptions?.coupon_code || null,
         verificationToken: guestVerificationToken || null,
         verification_token: guestVerificationToken || null,
       };
@@ -362,7 +363,7 @@ export const useCheckoutStore = create<CheckoutState>((set, get) => ({
   submitInteracOrder: async (
     cartItems: any[],
     _subtotal?: number,
-    rewardsOptions?: { redeem_rewards?: boolean; redeemed_points?: number },
+    rewardsOptions?: { redeem_rewards?: boolean; redeemed_points?: number; coupon_code?: string | null },
     guestVerificationToken?: string | null,
   ) => {
     const { formData, validateForm } = get();
@@ -411,6 +412,7 @@ export const useCheckoutStore = create<CheckoutState>((set, get) => ({
         notes: formData.specialInstructions.trim(),
         redeem_rewards: Boolean(rewardsOptions?.redeem_rewards),
         redeemed_points: rewardsOptions?.redeem_rewards ? (rewardsOptions?.redeemed_points || 0) : 0,
+        coupon_code: rewardsOptions?.coupon_code || null,
         verificationToken: guestVerificationToken || null,
         verification_token: guestVerificationToken || null,
       };

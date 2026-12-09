@@ -11,6 +11,7 @@ import {
   Alert,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { useNavigation } from '@react-navigation/native';
 import {
   ShieldCheck,
   Compass,
@@ -36,10 +37,16 @@ import {
   HelpCircle,
   Smartphone,
   ArrowDownCircle,
+  ExternalLink,
+  MessageSquare,
+  User,
+  PackageCheck,
 } from 'lucide-react-native';
 import { useMenuStore, MenuPage } from '../store/menuStore';
 import { useCuratedStore } from '../store/curatedStore';
 import { useAppUpdateStore } from '../store/appUpdateStore';
+import { useProfileStore } from '../store/profileStore';
+import ScreenHeader from '../components/ScreenHeader';
 
 const STORE_INFO = {
   name: 'Pharsyde Cannabis',
@@ -52,6 +59,8 @@ const STORE_INFO = {
 };
 
 const MenuScreen = () => {
+  const navigation = useNavigation<any>();
+  const openProfile = useProfileStore(state => state.openProfile);
   const activePage = useMenuStore(state => state.activePage);
   const setActivePage = useMenuStore(state => state.setActivePage);
   const expandedPolicies = useMenuStore(state => state.expandedPolicies);
@@ -64,6 +73,7 @@ const MenuScreen = () => {
   const setContactField = useMenuStore(state => state.setContactField);
   const submitContactForm = useMenuStore(state => state.submitContactForm);
   const resetContactForm = useMenuStore(state => state.resetContactForm);
+  const [isSubjectOpen, setIsSubjectOpen] = React.useState(false);
 
   // Curated Collections (New Arrivals & Best Sellers)
   const openCuratedModal = useCuratedStore(state => state.openCuratedModal);
@@ -87,6 +97,14 @@ const MenuScreen = () => {
   const handleEmail = () => {
     Linking.openURL(`mailto:${STORE_INFO.email}`).catch(() => {
       Alert.alert('Email', `Write to ${STORE_INFO.email}`);
+    });
+  };
+
+  const handleDirections = () => {
+    Linking.openURL(
+      'https://maps.google.com/?q=117+Regent+Ave+W+Winnipeg+MB+R2C+1R1',
+    ).catch(() => {
+      Alert.alert('Location', '117 Regent Ave W, Winnipeg, MB R2C 1R1');
     });
   };
 
@@ -389,8 +407,16 @@ const MenuScreen = () => {
   };
 
   // ─────────────────────────────────────────────────────────────
-  // SUBPAGE 4: Contact Us
+  // SUBPAGE 4: Contact Us (Matches Web Frontend ContactPage.jsx)
   // ─────────────────────────────────────────────────────────────
+  const CONTACT_SUBJECTS = [
+    'General Inquiry',
+    'Product Stock & Strains',
+    'Order & Delivery Status',
+    'Hardware & Warranty',
+    'Wholesale & Producer Inquiry',
+  ];
+
   const renderContactPage = () => {
     return (
       <ScrollView
@@ -398,64 +424,25 @@ const MenuScreen = () => {
         showsVerticalScrollIndicator={false}
         contentContainerStyle={styles.subpageScroll}
         keyboardShouldPersistTaps="handled">
-        <View style={styles.pageHeaderBanner}>
-          <Text style={styles.pageTag}>CUSTOMER SUPPORT</Text>
-          <Text style={styles.pageTitle}>Get In Touch</Text>
-          <Text style={styles.pageSubtitle}>
-            Have questions about an order, hardware diagnostics, or product availability? Reach our Winnipeg team directly.
-          </Text>
+        {/* Header Banner Card */}
+        <View style={styles.contactHeroCard}>
+          <Text style={styles.pageTag}>CONNECT WITH PHARSYDE</Text>
+          <Text style={styles.contactHeroTitle}>Reach Our Winnipeg Dispensary</Text>
         </View>
 
-        {/* Quick Action Buttons */}
-        <View style={styles.contactActionsRow}>
-          <TouchableOpacity style={styles.contactActionBtn} onPress={handleCall} activeOpacity={0.8}>
-            <Phone size={18} color="#0166dc" />
-            <Text style={styles.contactActionText}>Call Store</Text>
-          </TouchableOpacity>
-
-          <TouchableOpacity style={styles.contactActionBtn} onPress={handleEmail} activeOpacity={0.8}>
-            <Mail size={18} color="#0166dc" />
-            <Text style={styles.contactActionText}>Email Us</Text>
-          </TouchableOpacity>
-        </View>
-
-        {/* Store Info Card */}
-        <View style={styles.storeDetailsCard}>
-          <View style={styles.infoRow}>
-            <MapPin size={20} color="#0166dc" style={styles.infoIcon} />
-            <View style={{ flex: 1 }}>
-              <Text style={styles.infoLabel}>Dispensary Address</Text>
-              <Text style={styles.infoValue}>{STORE_INFO.address}</Text>
-            </View>
-          </View>
-
-          <View style={styles.infoRow}>
-            <Phone size={20} color="#0166dc" style={styles.infoIcon} />
-            <View style={{ flex: 1 }}>
-              <Text style={styles.infoLabel}>Telephone</Text>
-              <Text style={styles.infoValue}>{STORE_INFO.phone}</Text>
-            </View>
-          </View>
-
-          <View style={styles.infoRow}>
-            <Mail size={20} color="#0166dc" style={styles.infoIcon} />
-            <View style={{ flex: 1 }}>
-              <Text style={styles.infoLabel}>Direct Email</Text>
-              <Text style={styles.infoValue}>{STORE_INFO.email}</Text>
-            </View>
-          </View>
-        </View>
-
-        {/* Contact Form */}
+        {/* Contact Form: Send Us a Message */}
         <View style={styles.formCard}>
-          <Text style={styles.formTitle}>Send a Message</Text>
-          <Text style={styles.formSub}>Our team usually replies within a few business hours.</Text>
+          <View style={styles.contactFormHeader}>
+            <MessageSquare size={18} color="#0166dc" />
+            <Text style={styles.formTitle}>Send Us a Message</Text>
+          </View>
+          <Text style={styles.formSub}>Our Winnipeg team will reply shortly.</Text>
 
           <View style={styles.inputGroup}>
-            <Text style={styles.inputLabel}>Full Name *</Text>
+            <Text style={styles.inputLabel}>Your Name *</Text>
             <TextInput
               style={styles.textInput}
-              placeholder="e.g. Alex Henderson"
+              placeholder="Jane Smith"
               placeholderTextColor="#94A3B8"
               value={contactForm.name}
               onChangeText={t => setContactField('name', t)}
@@ -466,7 +453,7 @@ const MenuScreen = () => {
             <Text style={styles.inputLabel}>Email Address *</Text>
             <TextInput
               style={styles.textInput}
-              placeholder="alex@example.com"
+              placeholder="jane@example.com"
               placeholderTextColor="#94A3B8"
               keyboardType="email-address"
               autoCapitalize="none"
@@ -476,10 +463,67 @@ const MenuScreen = () => {
           </View>
 
           <View style={styles.inputGroup}>
+            <Text style={styles.inputLabel}>Phone Number (Optional)</Text>
+            <TextInput
+              style={styles.textInput}
+              placeholder="(204) 555-0199"
+              placeholderTextColor="#94A3B8"
+              keyboardType="phone-pad"
+              value={contactForm.phone}
+              onChangeText={t => setContactField('phone', t)}
+            />
+          </View>
+
+          <View style={styles.inputGroup}>
+            <Text style={styles.inputLabel}>Subject</Text>
+            <TouchableOpacity
+              style={styles.subjectDropdownTrigger}
+              onPress={() => setIsSubjectOpen(prev => !prev)}
+              activeOpacity={0.75}>
+              <Text style={styles.subjectDropdownValue}>
+                {contactForm.subject || 'General Inquiry'}
+              </Text>
+              {isSubjectOpen ? (
+                <ChevronUp size={18} color="#475569" />
+              ) : (
+                <ChevronDown size={18} color="#475569" />
+              )}
+            </TouchableOpacity>
+            {isSubjectOpen && (
+              <View style={styles.subjectDropdownList}>
+                {CONTACT_SUBJECTS.map(subj => {
+                  const isSelected = contactForm.subject === subj;
+                  return (
+                    <TouchableOpacity
+                      key={subj}
+                      style={[
+                        styles.subjectDropdownOption,
+                        isSelected && styles.subjectDropdownOptionActive,
+                      ]}
+                      onPress={() => {
+                        setContactField('subject', subj);
+                        setIsSubjectOpen(false);
+                      }}
+                      activeOpacity={0.75}>
+                      <Text
+                        style={[
+                          styles.subjectDropdownOptionText,
+                          isSelected && styles.subjectDropdownOptionTextActive,
+                        ]}>
+                        {subj}
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+            )}
+          </View>
+
+          <View style={styles.inputGroup}>
             <Text style={styles.inputLabel}>Message *</Text>
             <TextInput
               style={[styles.textInput, styles.textArea]}
-              placeholder="Write your inquiry or question here..."
+              placeholder="How can our Winnipeg dispensary team assist you today?"
               placeholderTextColor="#94A3B8"
               multiline
               numberOfLines={4}
@@ -504,6 +548,120 @@ const MenuScreen = () => {
             )}
           </TouchableOpacity>
         </View>
+
+        {/* Compact Contact Info: Address, Phone & Email */}
+        <View style={styles.contactSummaryCard}>
+          <TouchableOpacity
+            style={styles.contactSummaryRow}
+            onPress={handleDirections}
+            activeOpacity={0.75}>
+            <View style={styles.contactSummaryIconBox}>
+              <MapPin size={18} color="#0166dc" />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.contactSummaryLabel}>Address</Text>
+              <Text style={styles.contactSummaryValue}>117 Regent Ave W, Winnipeg, MB R2C 1R1</Text>
+            </View>
+            <ExternalLink size={15} color="#0166dc" />
+          </TouchableOpacity>
+
+          <View style={styles.contactSummaryDivider} />
+
+          <TouchableOpacity
+            style={styles.contactSummaryRow}
+            onPress={handleCall}
+            activeOpacity={0.75}>
+            <View style={styles.contactSummaryIconBox}>
+              <Phone size={18} color="#0166dc" />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.contactSummaryLabel}>Phone</Text>
+              <Text style={styles.contactSummaryValue}>{STORE_INFO.phone}</Text>
+            </View>
+            <ChevronRight size={16} color="#94A3B8" />
+          </TouchableOpacity>
+
+          <View style={styles.contactSummaryDivider} />
+
+          <TouchableOpacity
+            style={styles.contactSummaryRow}
+            onPress={handleEmail}
+            activeOpacity={0.75}>
+            <View style={styles.contactSummaryIconBox}>
+              <Mail size={18} color="#0166dc" />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.contactSummaryLabel}>Email</Text>
+              <Text style={styles.contactSummaryValue}>{STORE_INFO.email}</Text>
+            </View>
+            <ChevronRight size={16} color="#94A3B8" />
+          </TouchableOpacity>
+        </View>
+
+        {/* Store Hours Card (After Contact Form) */}
+        <View style={styles.storeHoursCard}>
+          <View style={styles.storeHoursHeader}>
+            <View style={styles.contactSummaryIconBox}>
+              <Clock size={18} color="#0166dc" />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.storeHoursTitle}>Store Hours</Text>
+              <Text style={styles.storeHoursSub}>Open 7 Days a Week</Text>
+            </View>
+            <View style={styles.openStatusRow}>
+              <View style={styles.openStatusDot} />
+              <Text style={styles.openStatusText}>Open</Text>
+            </View>
+          </View>
+          <View style={styles.storeHoursRows}>
+            <View style={styles.storeHourLine}>
+              <Text style={styles.storeHourDay}>Mon – Fri</Text>
+              <Text style={styles.storeHourTime}>7:00 AM – 10:00 PM</Text>
+            </View>
+            <View style={styles.storeHourLine}>
+              <Text style={styles.storeHourDay}>Saturday</Text>
+              <Text style={styles.storeHourTime}>8:00 AM – 10:00 PM</Text>
+            </View>
+            <View style={styles.storeHourLine}>
+              <Text style={styles.storeHourDay}>Sunday</Text>
+              <Text style={styles.storeHourTime}>9:00 AM – 9:00 PM</Text>
+            </View>
+          </View>
+        </View>
+
+        {/* Storefront Map & Location Details */}
+        <View style={styles.storeMapCard}>
+          <Text style={styles.storeMapHeading}>STOREFRONT MAP & LOCATION</Text>
+          <View style={styles.storeMapPreview}>
+            <View style={styles.storeMapPinCircle}>
+              <MapPin size={22} color="#FFFFFF" />
+            </View>
+            <Text style={styles.storeMapAddress}>117 Regent Ave W</Text>
+            <Text style={styles.storeMapCity}>Winnipeg, Manitoba R2C 1R1</Text>
+            <TouchableOpacity
+              style={styles.storeMapButton}
+              onPress={handleDirections}
+              activeOpacity={0.85}>
+              <Text style={styles.storeMapButtonText}>Open in Google Maps</Text>
+              <ExternalLink size={14} color="#FFFFFF" />
+            </TouchableOpacity>
+          </View>
+
+          <View style={styles.parkingNotesWrap}>
+            <View style={styles.parkingNoteRow}>
+              <ShieldCheck size={16} color="#0166dc" style={{ marginTop: 1 }} />
+              <Text style={styles.parkingNoteText}>
+                Free dedicated customer parking available directly on Regent Ave W.
+              </Text>
+            </View>
+            <View style={styles.parkingNoteRow}>
+              <ShieldCheck size={16} color="#0166dc" style={{ marginTop: 1 }} />
+              <Text style={styles.parkingNoteText}>
+                Curbside pickup designated bays ready within 30 minutes of online placement.
+              </Text>
+            </View>
+          </View>
+        </View>
       </ScrollView>
     );
   };
@@ -512,14 +670,34 @@ const MenuScreen = () => {
   // MAIN MENU SCREEN: 4 Navigation Cards
   // ─────────────────────────────────────────────────────────────
   const renderMainMenu = () => {
-    const menuItems = [
+    const menuItems: {
+      id: string;
+      title: string;
+      desc: string;
+      icon: React.ComponentType<any>;
+      page?: MenuPage;
+      onPress?: () => void;
+    }[] = [
+      {
+        id: 'profile',
+        title: 'Profile',
+        desc: 'Account details, reward tokens & saved preferences',
+        icon: User,
+        onPress: () => openProfile(),
+      },
+      {
+        id: 'order',
+        title: 'Order',
+        desc: 'Track pickup & courier delivery order history',
+        icon: PackageCheck,
+        onPress: () => navigation.navigate('Order'),
+      },
       {
         id: 'policies',
         title: 'Policies & Protection',
         desc: 'Return policies, cannabis regulations, vape protocols & age rules',
         icon: ShieldCheck,
         page: 'policies' as MenuPage,
-        
       },
       {
         id: 'terms',
@@ -550,38 +728,34 @@ const MenuScreen = () => {
 
         {/* <Text style={styles.menuSectionHeader}>INFORMATION & POLICIES</Text> */}
 
-        {/* 4 Requested Menu Navigation Cards */}
+        {/* Vertical Menu Navigation Cards */}
         <View style={styles.cardsContainer}>
-          {menuItems.map((item, index) => {
+          {menuItems.map(item => {
             const Icon = item.icon;
             return (
               <TouchableOpacity
                 key={item.id}
                 style={styles.menuCard}
-                onPress={() => setActivePage(item.page)}
-                activeOpacity={0.75}>
+                onPress={() => (item.onPress ? item.onPress() : item.page && setActivePage(item.page))}
+                activeOpacity={0.78}>
+                {/* Top-right subtle background watermark icon */}
+                <View style={styles.menuBgIconWrap} pointerEvents="none">
+                  <Icon size={58} color="rgba(1, 102, 220, 0.1)" strokeWidth={1.6} />
+                </View>
+
                 <View style={styles.menuCardLeft}>
-                  <View style={styles.menuIconContainer}>
-                    <Icon size={22} color="#0166dc" strokeWidth={2} />
-                  </View>
                   <View style={styles.menuCardTextContainer}>
-                    <View style={styles.titleRow}>
-                      <Text style={styles.menuCardTitle}>{item.title}</Text>
-                      {/* {item.badge && (
-                        <View style={styles.cardBadge}>
-                          <Text style={styles.cardBadgeText}>{item.badge}</Text>
-                        </View>
-                      )} */}
-                    </View>
+                    <Text style={styles.menuCardTitle} numberOfLines={1}>
+                      {item.title}
+                    </Text>
                     <Text style={styles.menuCardDesc} numberOfLines={2}>
                       {item.desc}
                     </Text>
                   </View>
                 </View>
 
-                {/* Right Arrow */}
                 <View style={styles.arrowContainer}>
-                  <ChevronRight size={20} color="#64748B" strokeWidth={2.2} />
+                  <ChevronRight size={20} color="#0166dc" strokeWidth={2.5} />
                 </View>
               </TouchableOpacity>
             );
@@ -597,6 +771,10 @@ const MenuScreen = () => {
               </View>
               <View>
                 <Text style={styles.appVersionTitle}>App Version</Text>
+                
+                <Text style={styles.appVersionSub}>
+                  Current Version: <Text style={styles.appVersionSubBold}>01.09.12</Text>
+                </Text>
                 <Text style={styles.appVersionSub}>
                   Installed: <Text style={styles.appVersionSubBold}>v{cleanCurrentVersion}</Text>
                 </Text>
@@ -689,29 +867,13 @@ const MenuScreen = () => {
   };
 
   return (
-    <SafeAreaView style={styles.safeArea} edges={['top', 'left', 'right']}>
-      {/* ── Top Navigation Bar ─────────────────────────────────── */}
-      <View style={styles.header}>
-        {activePage !== 'menu' ? (
-          <TouchableOpacity
-            style={styles.backButton}
-            onPress={() => setActivePage('menu')}
-            activeOpacity={0.7}
-            hitSlop={{ top: 15, bottom: 15, left: 15, right: 15 }}>
-            <ArrowLeft size={22} color="#0F172A" strokeWidth={2} />
-          </TouchableOpacity>
-        ) : (
-          <View style={styles.headerPlaceholder} />
-        )}
-
-        <View style={styles.headerTitleWrap} pointerEvents="none">
-          <Text style={styles.headerTitleText} numberOfLines={1}>
-            {getHeaderTitle()}
-          </Text>
-        </View>
-
-        <View style={styles.headerPlaceholder} />
-      </View>
+    <SafeAreaView style={styles.safeArea} edges={['left', 'right']}>
+      <ScreenHeader
+        title={getHeaderTitle()}
+        showBackButton={activePage !== 'menu'}
+        onBackPress={() => setActivePage('menu')}
+        showCart={false}
+      />
 
       {/* ── Page Content ───────────────────────────────────────── */}
       {activePage === 'menu' && renderMainMenu()}
@@ -845,44 +1007,55 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
 
-  /* Menu Cards */
+  /* Menu Cards (Vertical Stack) */
   cardsContainer: {
-    gap: 12,
+    gap: 11,
   },
   menuCard: {
+    width: '100%',
+    minHeight: 94,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     backgroundColor: CARD_BG,
-    borderRadius: 14,
-    padding: 16,
+    borderRadius: 18,
+    paddingHorizontal: 16,
+    paddingVertical: 18,
     borderWidth: 1,
-    borderColor: BORDER,
+    borderColor: '#E2E8F0',
+    overflow: 'hidden',
+    position: 'relative',
     shadowColor: '#0F172A',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.05,
-    shadowRadius: 6,
+    shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: 0.06,
+    shadowRadius: 8,
     elevation: 2,
+  },
+  menuBgIconWrap: {
+    position: 'absolute',
+    top: -6,
+    right: 26,
   },
   menuCardLeft: {
     flexDirection: 'row',
     alignItems: 'center',
     flex: 1,
-    paddingRight: 8,
+    paddingRight: 10,
   },
   menuIconContainer: {
-    width: 46,
-    height: 46,
-    borderRadius: 23,
-    backgroundColor: 'rgba(59, 130, 246, 0.18)',
+    width: 44,
+    height: 44,
+    borderRadius: 14,
+    backgroundColor: '#EFF6FF',
     alignItems: 'center',
     justifyContent: 'center',
     marginRight: 14,
     borderWidth: 1,
-    borderColor: 'rgba(1, 102, 220, 0.25)',
+    borderColor: '#BFDBFE',
   },
   menuCardTextContainer: {
     flex: 1,
+    gap: 3,
   },
   titleRow: {
     flexDirection: 'row',
@@ -891,12 +1064,12 @@ const styles = StyleSheet.create({
     marginBottom: 3,
   },
   menuCardTitle: {
-    fontSize: 15,
-    fontWeight: '700',
+    fontSize: 16,
+    fontWeight: '800',
     color: TEXT,
   },
   cardBadge: {
-    backgroundColor: 'rgba(59, 130, 246, 0.18)',
+    backgroundColor: '#EFF6FF',
     paddingHorizontal: 6,
     paddingVertical: 1,
     borderRadius: 4,
@@ -909,15 +1082,16 @@ const styles = StyleSheet.create({
   menuCardDesc: {
     fontSize: 11.5,
     color: MUTED,
-    lineHeight: 15,
+    lineHeight: 16,
   },
   arrowContainer: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    backgroundColor: '#F1F5F9',
+    width: 30,
+    height: 30,
+    // borderRadius: 10,
+    // backgroundColor: '#EFF6FF',
     alignItems: 'center',
     justifyContent: 'center',
+    alignSelf: 'flex-end',
   },
 
   /* Footer */
@@ -1579,6 +1753,326 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: '700',
     color: '#0F172A',
+  },
+  contactHeroCard: {
+    backgroundColor: '#EFF6FF',
+    borderRadius: 18,
+    borderWidth: 1,
+    borderColor: '#BFDBFE',
+    padding: 16,
+    marginBottom: 14,
+  },
+  contactHeroTitle: {
+    fontSize: 20,
+    fontWeight: '900',
+    color: '#0F172A',
+    marginTop: 2,
+  },
+  contactSummaryCard: {
+    backgroundColor: 'transparent',
+    borderWidth: 0,
+    paddingHorizontal: 2,
+    paddingVertical: 4,
+    marginBottom: 16,
+  },
+  contactSummaryRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    paddingVertical: 10,
+  },
+  contactSummaryIconBox: {
+    width: 28,
+    height: 28,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  contactSummaryLabel: {
+    fontSize: 10.5,
+    fontWeight: '700',
+    color: '#64748B',
+    textTransform: 'uppercase',
+    letterSpacing: 0.5,
+  },
+  contactSummaryValue: {
+    fontSize: 13.5,
+    fontWeight: '700',
+    color: '#0F172A',
+    marginTop: 1,
+  },
+  contactSummaryDivider: {
+    height: 1,
+    backgroundColor: '#F1F5F9',
+  },
+  subjectDropdownTrigger: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    backgroundColor: '#F8FAFC',
+    borderWidth: 1,
+    borderColor: '#CBD5E1',
+    borderRadius: 12,
+    paddingHorizontal: 14,
+    height: 44,
+  },
+  subjectDropdownValue: {
+    fontSize: 13.5,
+    fontWeight: '600',
+    color: '#0F172A',
+  },
+  subjectDropdownList: {
+    marginTop: 6,
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    borderRadius: 12,
+    overflow: 'hidden',
+  },
+  subjectDropdownOption: {
+    paddingHorizontal: 14,
+    paddingVertical: 11,
+    borderBottomWidth: 1,
+    borderBottomColor: '#F1F5F9',
+  },
+  subjectDropdownOptionActive: {
+    backgroundColor: '#EFF6FF',
+  },
+  subjectDropdownOptionText: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: '#334155',
+  },
+  subjectDropdownOptionTextActive: {
+    color: '#0166dc',
+    fontWeight: '800',
+  },
+  storeHoursCard: {
+    marginTop: 16,
+    backgroundColor: '#FFFFFF',
+    borderRadius: 18,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    padding: 16,
+    gap: 12,
+    shadowColor: '#0F172A',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.05,
+    shadowRadius: 6,
+    elevation: 2,
+  },
+  storeHoursHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  storeHoursTitle: {
+    fontSize: 15,
+    fontWeight: '800',
+    color: '#0F172A',
+  },
+  storeHoursSub: {
+    fontSize: 11.5,
+    color: '#64748B',
+    marginTop: 1,
+  },
+  storeHoursRows: {
+    gap: 8,
+    paddingTop: 8,
+    borderTopWidth: 1,
+    borderTopColor: '#F1F5F9',
+  },
+  storeHourLine: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  storeHourDay: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: '#334155',
+  },
+  storeHourTime: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: '#0166dc',
+  },
+  contactCardsGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'space-between',
+    rowGap: 10,
+    marginBottom: 16,
+  },
+  contactInfoCard: {
+    width: '48.5%',
+    backgroundColor: '#FFFFFF',
+    borderRadius: 18,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    padding: 13,
+    justifyContent: 'space-between',
+    gap: 10,
+    shadowColor: '#0F172A',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.05,
+    shadowRadius: 6,
+    elevation: 2,
+  },
+  contactInfoIconBox: {
+    width: 38,
+    height: 38,
+    borderRadius: 11,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 10,
+  },
+  contactInfoTag: {
+    fontSize: 10,
+    fontWeight: '800',
+    letterSpacing: 1.2,
+    color: '#0166dc',
+    marginBottom: 3,
+  },
+  contactInfoHeading: {
+    fontSize: 15,
+    fontWeight: '800',
+    color: '#0F172A',
+    marginBottom: 4,
+  },
+  contactInfoBody: {
+    fontSize: 12,
+    color: '#475569',
+    lineHeight: 18,
+  },
+  contactInfoLinkRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  contactInfoLinkText: {
+    fontSize: 12,
+    fontWeight: '800',
+    color: '#0166dc',
+  },
+  openStatusRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  openStatusDot: {
+    width: 7,
+    height: 7,
+    borderRadius: 4,
+    backgroundColor: '#0166dc',
+  },
+  openStatusText: {
+    fontSize: 11.5,
+    fontWeight: '700',
+    color: '#0166dc',
+  },
+  contactFormHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginBottom: 2,
+  },
+  subjectChipsRow: {
+    gap: 8,
+    paddingVertical: 2,
+  },
+  subjectChip: {
+    backgroundColor: '#F8FAFC',
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    borderRadius: 999,
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+  },
+  subjectChipActive: {
+    backgroundColor: '#0166dc',
+    borderColor: '#0166dc',
+  },
+  subjectChipText: {
+    fontSize: 11.5,
+    fontWeight: '700',
+    color: '#334155',
+  },
+  subjectChipTextActive: {
+    color: '#FFFFFF',
+  },
+  storeMapCard: {
+    marginTop: 16,
+    backgroundColor: '#FFFFFF',
+    borderRadius: 18,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    padding: 16,
+    gap: 14,
+  },
+  storeMapHeading: {
+    fontSize: 13.5,
+    fontWeight: '800',
+    color: '#0F172A',
+    letterSpacing: 0.4,
+  },
+  storeMapPreview: {
+    backgroundColor: '#F1F5F9',
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    padding: 20,
+    alignItems: 'center',
+  },
+  storeMapPinCircle: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: '#0166dc',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 10,
+  },
+  storeMapAddress: {
+    fontSize: 15,
+    fontWeight: '800',
+    color: '#0F172A',
+  },
+  storeMapCity: {
+    fontSize: 12,
+    color: '#475569',
+    marginTop: 2,
+  },
+  storeMapButton: {
+    marginTop: 14,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: '#0166dc',
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    borderRadius: 10,
+  },
+  storeMapButtonText: {
+    fontSize: 12,
+    fontWeight: '800',
+    color: '#FFFFFF',
+    textTransform: 'uppercase',
+    letterSpacing: 0.5,
+  },
+  parkingNotesWrap: {
+    gap: 8,
+  },
+  parkingNoteRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 8,
+  },
+  parkingNoteText: {
+    flex: 1,
+    fontSize: 12,
+    color: '#475569',
+    lineHeight: 17,
   },
 });
 

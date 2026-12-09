@@ -14,7 +14,7 @@ import {
   Platform,
   Animated,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useNavigation, useFocusEffect } from '@react-navigation/native';
 import {
   ArrowLeft,
@@ -25,15 +25,18 @@ import {
   X,
   Check,
   SlidersHorizontal,
-  ChevronDown,
   RotateCcw,
   Scale,
 } from 'lucide-react-native';
-import { API_ENDPOINTS, resolveImageUrl } from '../config/api';
+import Svg, { Defs, RadialGradient, Stop, Circle } from 'react-native-svg';
+import { BASE_URL, API_ENDPOINTS, resolveImageUrl } from '../config/api';
 import { Product } from '../store/productStore';
 import { useCartStore } from '../store/cartStore';
 import { useProductDetailStore } from '../store/productDetailStore';
 import { getProductWeightDisplay } from '../utils/cannabisLimit';
+import DynamicBannerSlider from '../components/DynamicBannerSlider';
+import { resolveCategoryVectorIcon } from '../components/CategoryVectorIcons';
+import ScreenHeader from '../components/ScreenHeader';
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
 const HORIZONTAL_PADDING = 12;
@@ -57,18 +60,19 @@ export interface CategoryCatalogProps {
   allCategoryLabel: string;
   accentColor?: string;
   showCannabisLimitBar?: boolean;
+  bannerPlacement?: 'cannabis' | 'nicotine';
 }
 
 type FilterTab = 'category' | 'strain' | 'price' | 'brand';
-type PriceRange = 'all' | 'under-20' | '20-40' | '40-60' | 'above-60';
+type PriceRange = 'all' | 'under-25' | '25-50' | '50-100' | 'above-100';
 type SortOption = 'default' | 'price-asc' | 'price-desc' | 'thc-asc';
 
 const PRICE_RANGE_OPTIONS: { id: PriceRange; label: string; min?: number; max?: number }[] = [
   { id: 'all', label: 'All Prices' },
-  { id: 'under-20', label: 'Under $20', max: 20 },
-  { id: '20-40', label: '$20 – $40', min: 20, max: 40 },
-  { id: '40-60', label: '$40 – $60', min: 40, max: 60 },
-  { id: 'above-60', label: '$60 & Above', min: 60 },
+  { id: 'under-25', label: 'Under $25', min: 0, max: 25 },
+  { id: '25-50', label: '$25 - $50', min: 25, max: 50 },
+  { id: '50-100', label: '$50 - $100', min: 50, max: 100 },
+  { id: 'above-100', label: '$100+', min: 100 },
 ];
 
 const SORT_OPTIONS: { id: SortOption; label: string }[] = [
@@ -104,10 +108,13 @@ export default function CategoryCatalogScreen({
   allCategoryLabel,
   accentColor = '#0166dc',
   showCannabisLimitBar,
+  bannerPlacement,
 }: CategoryCatalogProps) {
   const navigation = useNavigation<any>();
+  const insets = useSafeAreaInsets();
 
   // ── Local State (Primitive hooks first) ──────────────────────
+  const [bannerRefreshTrigger, setBannerRefreshTrigger] = useState(0);
   const [selectedCategory, setSelectedCategory] = useState<CatalogCategoryItem>({
     id: 'all',
     name: allCategoryLabel,
@@ -116,16 +123,24 @@ export default function CategoryCatalogScreen({
   });
   const [selectedStrain, setSelectedStrain] = useState<string | null>(null);
   const [backendStrains, setBackendStrains] = useState<string[]>([]);
+  const [backendBrands, setBackendBrands] = useState<string[]>([]);
   const [availableBackendCategories, setAvailableBackendCategories] = useState<string[] | null>(null);
   const [selectedBrand, setSelectedBrand] = useState<string | null>(null);
   const [selectedPriceRange, setSelectedPriceRange] = useState<PriceRange>('all');
+  const [minPrice, setMinPrice] = useState<string>('');
+  const [maxPrice, setMaxPrice] = useState<string>('');
+  const [onSaleOnly, setOnSaleOnly] = useState<boolean>(false);
   const [sortBy, setSortBy] = useState<SortOption>('default');
   const [searchQuery, setSearchQuery] = useState<string>('');
 
   const [products, setProducts] = useState<Product[]>([]);
+  const [totalCount, setTotalCount] = useState<number>(0);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [isRefreshing, setIsRefreshing] = useState<boolean>(false);
   const [addedPopupId, setAddedPopupId] = useState<string | null>(null);
+  const [iconFilters, setIconFilters] = useState<
+    { key: string; label: string; icon_key?: string; custom_icon_url?: string }[] | null
+  >(null);
 
   // ── Pulse Animation for Skeletons ────────────────────────────
   const pulseAnim = React.useRef(new Animated.Value(0.4)).current;
@@ -221,6 +236,69 @@ export default function CategoryCatalogScreen({
     }, []),
   );
 
+  // Fetch backend-configured category icon filters
+  useEffect(() => {
+    let isMounted = true;
+    const pageType =
+      bannerPlacement || (title?.toLowerCase() === 'cannabis' ? 'cannabis' : 'nicotine');
+    fetch(`${BASE_URL}/api/products/icon-filters?pageType=${encodeURIComponent(pageType)}`)
+      .then(res => res.json())
+      .then(data => {
+        if (!isMounted) return;
+        if (data && data.success && Array.isArray(data.filters)) {
+          setIconFilters(
+            data.filters.map((f: any) => ({
+              key: f.category_key,
+              label: f.label,
+              icon_key: f.icon_key,
+              custom_icon_url: f.custom_icon_url,
+            })),
+          );
+        } else {
+          setIconFilters(null);
+        }
+      })
+      .catch(() => {
+        if (isMounted) setIconFilters(null);
+      });
+    return () => {
+      isMounted = false;
+    };
+  }, [bannerPlacement, title]);
+
+  // Fetch all available brands for this collection (matching web frontend getBrandsApi)
+  useEffect(() => {
+    let isMounted = true;
+    const params = new URLSearchParams({
+      category: allCategoryBackendQuery,
+      hasImageOrInStock: 'true',
+      inStock: 'true',
+    });
+    fetch(`${BASE_URL}/api/products/brands?${params.toString()}`)
+      .then(res => res.json())
+      .then(data => {
+        if (!isMounted) return;
+        const list = Array.isArray(data?.brands)
+          ? data.brands
+          : Array.isArray(data?.data)
+          ? data.data
+          : Array.isArray(data)
+          ? data
+          : [];
+        if (list.length > 0) {
+          setBackendBrands(
+            list
+              .map((b: any) => (typeof b === 'string' ? b.trim() : String(b?.brand || b?.name || '').trim()))
+              .filter(Boolean),
+          );
+        }
+      })
+      .catch(() => {});
+    return () => {
+      isMounted = false;
+    };
+  }, [allCategoryBackendQuery]);
+
   // ── Cannabis Legal Limit Calculation (Dynamic via backend settings) ──
   const isCannabisScreen = Boolean(
     showCannabisLimitBar || title?.toLowerCase() === 'cannabis',
@@ -260,11 +338,14 @@ export default function CategoryCatalogScreen({
   // ── Reset Filters when navigating away or switching main tab ─
   useFocusEffect(
     useCallback(() => {
+      if (bannerPlacement) {
+        setBannerRefreshTrigger(prev => prev + 1);
+      }
       return () => {
         setSearchQuery('');
         setIsFilterModalOpen(false);
       };
-    }, [])
+    }, [bannerPlacement])
   );
 
   // Debounced search query for server-side lookup
@@ -306,6 +387,7 @@ export default function CategoryCatalogScreen({
         params.append('search', search.trim());
       }
       params.append('hasImageOrInStock', 'true');
+      params.append('inStock', 'true');
       params.append('limit', search && search.trim() ? '100' : '150');
 
       const url = `${API_ENDPOINTS.products}?${params.toString()}`;
@@ -318,6 +400,8 @@ export default function CategoryCatalogScreen({
         : Array.isArray(json?.data)
         ? json.data
         : [];
+      console.log('total product count', title, json?.total ?? list.length, `(loaded: ${list.length})`);
+      setTotalCount(Number(json?.total ?? list.length));
       setProducts(list);
     } catch (err) {
       console.warn(`Failed to fetch products for ${title}:`, err);
@@ -378,6 +462,9 @@ export default function CategoryCatalogScreen({
 
   const handleRefresh = () => {
     fetchProducts(selectedCategory.backendName, true, debouncedSearchQuery);
+    if (bannerPlacement) {
+      setBannerRefreshTrigger(prev => prev + 1);
+    }
   };
 
   // ── Extract Available Strains dynamically from backend + products ──
@@ -430,7 +517,7 @@ export default function CategoryCatalogScreen({
 
   // ── Extract Available Brands dynamically ─────────────────────
   const availableBrands = useMemo(() => {
-    const brandsSet = new Set<string>();
+    const brandsSet = new Set<string>(backendBrands);
     products.forEach(p => {
       if (p.brand && typeof p.brand === 'string') {
         const clean = p.brand.trim();
@@ -438,7 +525,7 @@ export default function CategoryCatalogScreen({
       }
     });
     return Array.from(brandsSet).sort((a, b) => a.localeCompare(b));
-  }, [products]);
+  }, [backendBrands, products]);
 
   const filteredBrandsList = useMemo(() => {
     if (!brandSearchQuery.trim()) return availableBrands;
@@ -488,6 +575,30 @@ export default function CategoryCatalogScreen({
       }
     }
 
+    const minVal = parseFloat(minPrice);
+    const maxVal = parseFloat(maxPrice);
+    if (!isNaN(minVal) && minVal >= 0) {
+      result = result.filter(p => parseFloat(p.retail_price || '0') >= minVal);
+    }
+    if (!isNaN(maxVal) && maxVal > 0) {
+      result = result.filter(p => parseFloat(p.retail_price || '0') <= maxVal);
+    }
+
+    if (onSaleOnly) {
+      result = result.filter(p => {
+        const retail = parseFloat(p.retail_price || '0');
+        const discount =
+          p.discounted_price !== undefined && p.discounted_price !== null
+            ? parseFloat(String(p.discounted_price))
+            : 0;
+        return (
+          p.on_sale === 1 ||
+          p.on_sale === true ||
+          (!isNaN(discount) && discount > 0 && discount < retail)
+        );
+      });
+    }
+
     // 5. Sort
     if (sortBy === 'price-asc') {
       result.sort((a, b) => parseFloat(a.retail_price || '0') - parseFloat(b.retail_price || '0'));
@@ -502,7 +613,7 @@ export default function CategoryCatalogScreen({
     }
 
     return result;
-  }, [products, searchQuery, selectedStrain, selectedBrand, selectedPriceRange, sortBy]);
+  }, [products, searchQuery, selectedStrain, selectedBrand, selectedPriceRange, minPrice, maxPrice, onSaleOnly, sortBy]);
 
   // Active filters count
   const activeFiltersCount = useMemo(() => {
@@ -510,16 +621,20 @@ export default function CategoryCatalogScreen({
     if (selectedCategory.id !== 'all') count++;
     if (selectedStrain) count++;
     if (selectedBrand) count++;
-    if (selectedPriceRange !== 'all') count++;
+    if (selectedPriceRange !== 'all' || minPrice.trim() !== '' || maxPrice.trim() !== '') count++;
+    if (onSaleOnly) count++;
     if (sortBy !== 'default') count++;
     return count;
-  }, [selectedCategory, selectedStrain, selectedBrand, selectedPriceRange, sortBy]);
+  }, [selectedCategory, selectedStrain, selectedBrand, selectedPriceRange, minPrice, maxPrice, onSaleOnly, sortBy]);
 
   const handleResetFilters = () => {
     setSelectedCategory(allCategoryItem);
     setSelectedStrain(null);
     setSelectedBrand(null);
     setSelectedPriceRange('all');
+    setMinPrice('');
+    setMaxPrice('');
+    setOnSaleOnly(false);
     setSortBy('default');
     setBrandSearchQuery('');
   };
@@ -688,39 +803,153 @@ export default function CategoryCatalogScreen({
     );
   };
 
-  return (
-    <SafeAreaView style={styles.safeArea} edges={['top', 'left', 'right']}>
-      {/* ── 1. Top Header: Back Arrow, Center Title, Right Cart ── */}
-      <View style={styles.header}>
-        <TouchableOpacity
-          style={styles.headerIconButton}
-          onPress={handleBack}
-          activeOpacity={0.7}
-          hitSlop={{ top: 14, bottom: 14, left: 14, right: 14 }}>
-          <ArrowLeft size={22} color="#0F172A" strokeWidth={2.4} />
-        </TouchableOpacity>
+  const displayCategoryIcons = useMemo(() => {
+    if (iconFilters !== null) {
+      return iconFilters.map(f => {
+        const isAll = f.key === 'All';
+        const matched = fullCategoryList.find(
+          c =>
+            (isAll && c.id === 'all') ||
+            c.backendName.toLowerCase() === f.key.toLowerCase() ||
+            c.name.toLowerCase() === f.label.toLowerCase(),
+        );
+        return {
+          key: f.key,
+          label: f.label,
+          custom_icon_url: f.custom_icon_url,
+          VectorIcon: resolveCategoryVectorIcon(f.icon_key, f.key),
+          catalogItem:
+            matched || {
+              id: isAll ? 'all' : f.key,
+              name: f.label,
+              backendName: isAll ? allCategoryBackendQuery : f.key,
+              icon: Sparkles,
+            },
+        };
+      });
+    }
+    return fullCategoryList.map(cat => ({
+      key: cat.id === 'all' ? 'All' : cat.backendName,
+      label: cat.name,
+      custom_icon_url: undefined as string | undefined,
+      VectorIcon: resolveCategoryVectorIcon(undefined, cat.id === 'all' ? 'All' : cat.backendName),
+      catalogItem: cat,
+    }));
+  }, [iconFilters, fullCategoryList, allCategoryBackendQuery]);
 
-        <View style={styles.headerCenter}>
-          <Text style={styles.headerTitle} numberOfLines={1}>
-            {title}
-          </Text>
+  const renderScrollHeader = () => (
+    <View style={styles.scrollHeaderWrap}>
+      {/* ── Banner Slider (right below Search Section, if available) ── */}
+      {bannerPlacement ? (
+        <DynamicBannerSlider
+          placement={bannerPlacement}
+          refreshTrigger={bannerRefreshTrigger}
+          horizontalPadding={0}
+          containerWidth={SCREEN_WIDTH - HORIZONTAL_PADDING * 2}
+          bannerHeight={165}
+          borderRadius={16}
+          marginBottom={14}
+        />
+      ) : null}
+
+      {/* ── Category Icons Strip (Blue Circular Gradient UI) ── */}
+      {displayCategoryIcons.length > 0 && (
+        <View style={styles.categoryIconSection}>
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.categoryIconScroll}>
+            {displayCategoryIcons.map(item => {
+              const VectorIcon = item.VectorIcon;
+              const isAll = item.catalogItem.id === 'all';
+              const isSelected = isAll
+                ? selectedCategory.id === 'all'
+                : selectedCategory.id === item.catalogItem.id ||
+                  selectedCategory.backendName.toLowerCase() ===
+                    item.catalogItem.backendName.toLowerCase();
+              return (
+                <TouchableOpacity
+                  key={item.key}
+                  style={styles.categoryIconItem}
+                  onPress={() => setSelectedCategory(item.catalogItem)}
+                  activeOpacity={0.8}>
+                  <View
+                    style={[
+                      styles.categoryIconRing,
+                      isSelected && styles.categoryIconRingActive,
+                    ]}>
+                    <View style={styles.categoryIconCircle}>
+                      <Svg
+                        width={62}
+                        height={62}
+                        viewBox="0 0 62 62"
+                        style={StyleSheet.absoluteFill}>
+                        <Defs>
+                          <RadialGradient id="catBlueGrad" cx="35%" cy="25%" r="70%">
+                            <Stop offset="0%" stopColor="#38bdf8" />
+                            <Stop offset="55%" stopColor="#0166dc" />
+                            <Stop offset="100%" stopColor="#004299" />
+                          </RadialGradient>
+                        </Defs>
+                        <Circle cx="31" cy="31" r="31" fill="url(#catBlueGrad)" />
+                      </Svg>
+                      {item.custom_icon_url && resolveImageUrl(item.custom_icon_url) ? (
+                        <Image
+                          source={{ uri: resolveImageUrl(item.custom_icon_url) || undefined }}
+                          style={styles.categoryCustomIcon}
+                          resizeMode="contain"
+                        />
+                      ) : (
+                        <VectorIcon size={34} />
+                      )}
+                    </View>
+                  </View>
+                  <Text
+                    style={[
+                      styles.categoryIconLabel,
+                      isSelected && styles.categoryIconLabelActive,
+                    ]}
+                    numberOfLines={2}>
+                    {item.label}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
+          </ScrollView>
         </View>
+      )}
 
-        <TouchableOpacity
-          style={styles.headerIconButton}
-          onPress={openCart}
-          activeOpacity={0.7}
-          hitSlop={{ top: 14, bottom: 14, left: 14, right: 14 }}>
-          <ShoppingCart size={22} color="#0F172A" strokeWidth={2.2} />
-          {cartItemCount > 0 && (
-            <View style={styles.cartBadge}>
-              <Text style={styles.cartBadgeText}>
-                {cartItemCount > 99 ? '99+' : cartItemCount}
-              </Text>
-            </View>
-          )}
-        </TouchableOpacity>
+      {/* ── Product Count Bar (Above Product Cards, Right-Aligned) ── */}
+      <View style={styles.productCountRow}>
+        {activeFiltersCount > 0 ? (
+          <TouchableOpacity
+            style={styles.resetButton}
+            onPress={handleResetFilters}
+            activeOpacity={0.7}>
+            <RotateCcw size={12} color="#EF4444" strokeWidth={2} />
+            <Text style={styles.resetButtonText}>Reset Filters</Text>
+          </TouchableOpacity>
+        ) : (
+          <View />
+        )}
+        <Text style={styles.productCountText}>
+          {activeFiltersCount > 0 || searchQuery.trim()
+            ? filteredProducts.length
+            : totalCount || filteredProducts.length}{' '}
+          products
+        </Text>
       </View>
+    </View>
+  );
+
+  return (
+    <SafeAreaView style={styles.safeArea} edges={['left', 'right']}>
+      <ScreenHeader
+        title={title}
+        onBackPress={handleBack}
+        onRightPress={openCart}
+        cartCount={cartItemCount}
+      />
 
       {/* ── 2. Search Bar with Filter Icon on Right ────────────── */}
       <View style={styles.searchFilterRow}>
@@ -764,133 +993,7 @@ export default function CategoryCatalogScreen({
         </TouchableOpacity>
       </View>
 
-      {/* ── 3. Dropdowns: Category, Strain, Price & Brand Quick Toggles ── */}
-      <View style={styles.dropdownRow}>
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={styles.dropdownScroll}>
-          {/* Category Dropdown Pill */}
-          <TouchableOpacity
-            style={[
-              styles.dropdownPill,
-              selectedCategory.id !== 'all' && styles.dropdownPillActive,
-            ]}
-            onPress={() => openFilterWithTab('category')}
-            activeOpacity={0.75}>
-            <Text
-              style={[
-                styles.dropdownPillLabel,
-                selectedCategory.id !== 'all' && styles.dropdownPillLabelActive,
-              ]}
-              numberOfLines={1}>
-              {selectedCategory.id === 'all' ? 'Category: All' : selectedCategory.name}
-            </Text>
-            <ChevronDown
-              size={14}
-              color={selectedCategory.id !== 'all' ? '#1D4ED8' : '#64748B'}
-              strokeWidth={2.2}
-            />
-          </TouchableOpacity>
-
-          {/* Strain Dropdown Pill (Hybrid, Indica, Sativa...) */}
-          {selectedStrain ? (
-            <TouchableOpacity
-              style={[styles.dropdownPill, styles.dropdownPillActive]}
-              onPress={() => openFilterWithTab('strain')}
-              activeOpacity={0.75}>
-              <Text
-                style={[styles.dropdownPillLabel, styles.dropdownPillLabelActive]}
-                numberOfLines={1}>
-                {selectedStrain}
-              </Text>
-              <TouchableOpacity
-                onPress={() => setSelectedStrain(null)}
-                hitSlop={{ top: 8, bottom: 8, left: 4, right: 8 }}>
-                <X size={12} color="#1D4ED8" strokeWidth={2.5} />
-              </TouchableOpacity>
-            </TouchableOpacity>
-          ) : (
-            <TouchableOpacity
-              style={styles.dropdownPill}
-              onPress={() => openFilterWithTab('strain')}
-              activeOpacity={0.75}>
-              <Text style={styles.dropdownPillLabel} numberOfLines={1}>
-                Strain: All
-              </Text>
-              <ChevronDown size={14} color="#64748B" strokeWidth={2.2} />
-            </TouchableOpacity>
-          )}
-
-          {/* Price Dropdown Pill */}
-          <TouchableOpacity
-            style={[
-              styles.dropdownPill,
-              (selectedPriceRange !== 'all' || sortBy !== 'default') && styles.dropdownPillActive,
-            ]}
-            onPress={() => openFilterWithTab('price')}
-            activeOpacity={0.75}>
-            <Text
-              style={[
-                styles.dropdownPillLabel,
-                (selectedPriceRange !== 'all' || sortBy !== 'default') && styles.dropdownPillLabelActive,
-              ]}
-              numberOfLines={1}>
-              {getPricePillLabel()}
-            </Text>
-            <ChevronDown
-              size={14}
-              color={(selectedPriceRange !== 'all' || sortBy !== 'default') ? '#1D4ED8' : '#64748B'}
-              strokeWidth={2.2}
-            />
-          </TouchableOpacity>
-
-          {/* Brand Dropdown Pill */}
-          {selectedBrand ? (
-            <TouchableOpacity
-              style={[styles.dropdownPill, styles.dropdownPillActive]}
-              onPress={() => openFilterWithTab('brand')}
-              activeOpacity={0.75}>
-              <Text style={[styles.dropdownPillLabel, styles.dropdownPillLabelActive]} numberOfLines={1}>
-                {selectedBrand}
-              </Text>
-              <TouchableOpacity
-                onPress={() => setSelectedBrand(null)}
-                hitSlop={{ top: 8, bottom: 8, left: 4, right: 8 }}>
-                <X size={12} color="#1D4ED8" strokeWidth={2.5} />
-              </TouchableOpacity>
-            </TouchableOpacity>
-          ) : (
-            <TouchableOpacity
-              style={styles.dropdownPill}
-              onPress={() => openFilterWithTab('brand')}
-              activeOpacity={0.75}>
-              <Text style={styles.dropdownPillLabel} numberOfLines={1}>
-                Brand: All
-              </Text>
-              <ChevronDown size={14} color="#64748B" strokeWidth={2.2} />
-            </TouchableOpacity>
-          )}
-        </ScrollView>
-      </View>
-
-      {/* ── Active Filter Clear Bar (shows only when filters applied) ── */}
-      {activeFiltersCount > 0 && (
-        <View style={styles.filterStatusRow}>
-          <Text style={styles.filterStatusText}>
-            Showing {filteredProducts.length} results
-          </Text>
-          <TouchableOpacity
-            style={styles.resetButton}
-            onPress={handleResetFilters}
-            activeOpacity={0.7}>
-            <RotateCcw size={12} color="#EF4444" strokeWidth={2} />
-            <Text style={styles.resetButtonText}>Reset Filters</Text>
-          </TouchableOpacity>
-        </View>
-      )}
-
-      {/* ── 4. Full Width Product Cards Grid / Skeletons ─────────── */}
+      {/* ── 3 & 4. Scrollable Banner -> Category Icons -> Product Cards ── */}
       {isLoading && products.length === 0 ? (
         <ScrollView
           contentContainerStyle={[
@@ -898,6 +1001,7 @@ export default function CategoryCatalogScreen({
             showFloatingCannabisBar && styles.productsListContentWithBar,
           ]}
           showsVerticalScrollIndicator={false}>
+          {renderScrollHeader()}
           <View style={styles.productRow}>
             <ProductCardSkeleton pulseAnim={pulseAnim} />
             <ProductCardSkeleton pulseAnim={pulseAnim} />
@@ -926,6 +1030,7 @@ export default function CategoryCatalogScreen({
           refreshing={isRefreshing}
           onRefresh={handleRefresh}
           keyboardShouldPersistTaps="handled"
+          ListHeaderComponent={renderScrollHeader()}
           ListEmptyComponent={
             isSearchActive ? (
               <View style={styles.searchSkeletonWrapper}>
@@ -1099,6 +1204,19 @@ export default function CategoryCatalogScreen({
               </View>
             </View>
 
+            {/* On Sale Only Checkbox Row */}
+            <TouchableOpacity
+              style={[styles.onSaleFilterRow, onSaleOnly && styles.onSaleFilterRowActive]}
+              onPress={() => setOnSaleOnly(prev => !prev)}
+              activeOpacity={0.75}>
+              <View style={[styles.checkboxBox, onSaleOnly && styles.checkboxBoxChecked]}>
+                {onSaleOnly && <Check size={13} color="#FFFFFF" strokeWidth={3} />}
+              </View>
+              <Text style={[styles.onSaleFilterLabel, onSaleOnly && styles.onSaleFilterLabelActive]}>
+                On Sale Only
+              </Text>
+            </TouchableOpacity>
+
             {/* Modal Body: Left Tab Sidebar + Right Options Content */}
             <View style={styles.modalBody}>
               {/* Left Side: Filter Tabs */}
@@ -1119,21 +1237,23 @@ export default function CategoryCatalogScreen({
                   {selectedCategory.id !== 'all' && <View style={styles.tabActiveDot} />}
                 </TouchableOpacity>
 
-                <TouchableOpacity
-                  style={[
-                    styles.filterTabItem,
-                    activeFilterTab === 'strain' && styles.filterTabItemActive,
-                  ]}
-                  onPress={() => setActiveFilterTab('strain')}>
-                  <Text
+                {isCannabisScreen && (
+                  <TouchableOpacity
                     style={[
-                      styles.filterTabLabel,
-                      activeFilterTab === 'strain' && styles.filterTabLabelActive,
-                    ]}>
-                    Strain
-                  </Text>
-                  {selectedStrain !== null && <View style={styles.tabActiveDot} />}
-                </TouchableOpacity>
+                      styles.filterTabItem,
+                      activeFilterTab === 'strain' && styles.filterTabItemActive,
+                    ]}
+                    onPress={() => setActiveFilterTab('strain')}>
+                    <Text
+                      style={[
+                        styles.filterTabLabel,
+                        activeFilterTab === 'strain' && styles.filterTabLabelActive,
+                      ]}>
+                      Strain
+                    </Text>
+                    {selectedStrain !== null && <View style={styles.tabActiveDot} />}
+                  </TouchableOpacity>
+                )}
 
                 <TouchableOpacity
                   style={[
@@ -1146,7 +1266,7 @@ export default function CategoryCatalogScreen({
                       styles.filterTabLabel,
                       activeFilterTab === 'price' && styles.filterTabLabelActive,
                     ]}>
-                    Price & Sort
+                    Price Range
                   </Text>
                   {(selectedPriceRange !== 'all' || sortBy !== 'default') && (
                     <View style={styles.tabActiveDot} />
@@ -1300,38 +1420,35 @@ export default function CategoryCatalogScreen({
                   <ScrollView
                     showsVerticalScrollIndicator={false}
                     contentContainerStyle={styles.filterOptionsScroll}>
-                    <Text style={styles.sectionHeader}>Sort By</Text>
-                    {SORT_OPTIONS.map(opt => {
-                      const isSelected = sortBy === opt.id;
-                      return (
-                        <TouchableOpacity
-                          key={opt.id}
-                          style={[
-                            styles.optionRow,
-                            isSelected && styles.optionRowSelected,
-                          ]}
-                          onPress={() => setSortBy(opt.id)}
-                          activeOpacity={0.7}>
-                          <Text
-                            style={[
-                              styles.optionLabel,
-                              isSelected && styles.optionLabelSelected,
-                            ]}>
-                            {opt.label}
-                          </Text>
-                          <View
-                            style={[
-                              styles.radioCircle,
-                              isSelected && styles.radioCircleSelected,
-                            ]}>
-                            {isSelected && <View style={styles.radioDot} />}
-                          </View>
-                        </TouchableOpacity>
-                      );
-                    })}
+                    <Text style={styles.sectionHeader}>Price Range (CAD)</Text>
 
-                    <Text style={[styles.sectionHeader, { marginTop: 18 }]}>
-                      Price Range
+                    <View style={styles.priceInputsRow}>
+                      <View style={styles.priceInputWrap}>
+                        <Text style={styles.priceInputLabel}>Min ($)</Text>
+                        <TextInput
+                          style={styles.priceInputBox}
+                          placeholder="0"
+                          placeholderTextColor="#94A3B8"
+                          keyboardType="numeric"
+                          value={minPrice}
+                          onChangeText={setMinPrice}
+                        />
+                      </View>
+                      <View style={styles.priceInputWrap}>
+                        <Text style={styles.priceInputLabel}>Max ($)</Text>
+                        <TextInput
+                          style={styles.priceInputBox}
+                          placeholder="500"
+                          placeholderTextColor="#94A3B8"
+                          keyboardType="numeric"
+                          value={maxPrice}
+                          onChangeText={setMaxPrice}
+                        />
+                      </View>
+                    </View>
+
+                    <Text style={[styles.sectionHeader, { marginTop: 14 }]}>
+                      Quick Presets
                     </Text>
                     {PRICE_RANGE_OPTIONS.map(opt => {
                       const isSelected = selectedPriceRange === opt.id;
@@ -1342,7 +1459,11 @@ export default function CategoryCatalogScreen({
                             styles.optionRow,
                             isSelected && styles.optionRowSelected,
                           ]}
-                          onPress={() => setSelectedPriceRange(opt.id)}
+                          onPress={() => {
+                            setSelectedPriceRange(opt.id);
+                            setMinPrice(opt.min !== undefined && opt.min > 0 ? String(opt.min) : '');
+                            setMaxPrice(opt.max !== undefined ? String(opt.max) : '');
+                          }}
                           activeOpacity={0.7}>
                           <Text
                             style={[
@@ -1452,14 +1573,16 @@ export default function CategoryCatalogScreen({
             </View>
 
             {/* Modal Footer */}
-            <View style={styles.modalFooter}>
+            <View
+              style={[
+                styles.modalFooter,
+                { paddingBottom: Math.max(insets.bottom, 20) + 8 },
+              ]}>
               <TouchableOpacity
                 style={styles.applyFilterBtn}
                 onPress={() => setIsFilterModalOpen(false)}
                 activeOpacity={0.85}>
-                <Text style={styles.applyFilterBtnText}>
-                  Apply Filters ({filteredProducts.length} Items)
-                </Text>
+                <Text style={styles.applyFilterBtnText}>Apply</Text>
               </TouchableOpacity>
             </View>
           </View>
@@ -1529,10 +1652,12 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     paddingHorizontal: HORIZONTAL_PADDING,
-    paddingTop: 10,
-    paddingBottom: 8,
+    paddingTop: 2,
+    paddingBottom: 10,
     gap: 8,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: '#F8FAFC',
+    borderBottomWidth: 1,
+    borderBottomColor: '#E2E8F0',
   },
   searchContainer: {
     flex: 1,
@@ -1585,40 +1710,73 @@ const styles = StyleSheet.create({
     fontWeight: '800',
   },
 
-  // 3. Dropdown Quick Toggles
-  dropdownRow: {
-    backgroundColor: '#FFFFFF',
-    paddingBottom: 8,
+  // 3. Scroll Header: Banner -> Blue Circular Category Icons
+  scrollHeaderWrap: {
+    marginBottom: 6,
   },
-  dropdownScroll: {
+  categoryIconSection: {
+    marginHorizontal: -HORIZONTAL_PADDING,
+    marginBottom: 10,
+  },
+  categoryIconScroll: {
     flexDirection: 'row',
-    alignItems: 'center',
+    alignItems: 'flex-start',
     paddingHorizontal: HORIZONTAL_PADDING,
-    gap: 8,
+    gap: 14,
   },
-  dropdownPill: {
+  categoryIconItem: {
+    width: 82,
+    alignItems: 'center',
+  },
+  categoryIconRing: {
+    padding: 3,
+    borderRadius: 999,
+    borderWidth: 2,
+    borderColor: 'transparent',
+  },
+  categoryIconRingActive: {
+    borderColor: '#0166dc',
+  },
+  categoryIconCircle: {
+    width: 62,
+    height: 62,
+    borderRadius: 31,
+    overflow: 'hidden',
+    alignItems: 'center',
+    justifyContent: 'center',
+    shadowColor: '#0166dc',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.25,
+    shadowRadius: 8,
+    elevation: 4,
+  },
+  categoryCustomIcon: {
+    width: 32,
+    height: 32,
+  },
+  categoryIconLabel: {
+    marginTop: 6,
+    fontSize: 11.5,
+    fontWeight: '700',
+    color: '#1E293B',
+    textAlign: 'center',
+    lineHeight: 14,
+  },
+  categoryIconLabelActive: {
+    color: '#0166dc',
+    fontWeight: '800',
+  },
+  productCountRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#F8FAFC',
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: 20,
-    borderWidth: 1,
-    borderColor: '#E2E8F0',
-    gap: 4,
+    justifyContent: 'space-between',
+    paddingVertical: 4,
+    marginBottom: 4,
   },
-  dropdownPillActive: {
-    backgroundColor: '#EFF6FF',
-    borderColor: '#93C5FD',
-  },
-  dropdownPillLabel: {
-    fontSize: 11.5,
-    fontWeight: '600',
-    color: '#475569',
-  },
-  dropdownPillLabelActive: {
-    color: '#1D4ED8',
+  productCountText: {
+    fontSize: 12,
     fontWeight: '700',
+    color: '#64748B',
   },
 
   // Filter Status Bar
@@ -1626,12 +1784,14 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+    marginHorizontal: -HORIZONTAL_PADDING,
     paddingHorizontal: HORIZONTAL_PADDING,
     paddingVertical: 6,
+    marginBottom: 6,
     backgroundColor: '#F8FAFC',
     borderTopWidth: 1,
     borderBottomWidth: 1,
-    borderColor: '#F1F5F9',
+    borderColor: '#E2E8F0',
   },
   filterStatusText: {
     fontSize: 11.5,
@@ -2071,6 +2231,42 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  onSaleFilterRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    paddingHorizontal: 16,
+    paddingVertical: 11,
+    backgroundColor: '#F8FAFC',
+    borderBottomWidth: 1,
+    borderBottomColor: '#E2E8F0',
+  },
+  onSaleFilterRowActive: {
+    backgroundColor: '#EFF6FF',
+  },
+  checkboxBox: {
+    width: 20,
+    height: 20,
+    borderRadius: 6,
+    borderWidth: 1.5,
+    borderColor: '#CBD5E1',
+    backgroundColor: '#FFFFFF',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  checkboxBoxChecked: {
+    backgroundColor: '#0166dc',
+    borderColor: '#0166dc',
+  },
+  onSaleFilterLabel: {
+    fontSize: 13.5,
+    fontWeight: '700',
+    color: '#334155',
+  },
+  onSaleFilterLabelActive: {
+    color: '#0166dc',
+    fontWeight: '800',
+  },
 
   modalBody: {
     flex: 1,
@@ -2227,6 +2423,30 @@ const styles = StyleSheet.create({
   noBrandsText: {
     fontSize: 12,
     color: '#94A3B8',
+  },
+  priceInputsRow: {
+    flexDirection: 'row',
+    gap: 10,
+    marginBottom: 8,
+  },
+  priceInputWrap: {
+    flex: 1,
+  },
+  priceInputLabel: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: '#64748B',
+    marginBottom: 4,
+  },
+  priceInputBox: {
+    height: 38,
+    backgroundColor: '#F8FAFC',
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    borderRadius: 8,
+    paddingHorizontal: 10,
+    fontSize: 13,
+    color: '#0F172A',
   },
 
   // Modal Footer

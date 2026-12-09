@@ -25,6 +25,7 @@ import {
   X,
   Check,
   ShoppingCart,
+  ShoppingBag,
   Sparkles,
   Crown,
   ArrowRight,
@@ -46,8 +47,8 @@ import { useProductDetailStore } from '../store/productDetailStore';
 import { useProfileStore } from '../store/profileStore';
 import { useCuratedStore } from '../store/curatedStore';
 import { navigate } from '../navigation/navigationRef';
-import { SwiperFlatList } from 'react-native-swiper-flatlist';
-import { getProductWeightDisplay } from '../utils/cannabisLimit';
+import DynamicBannerSlider from '../components/DynamicBannerSlider';
+import { getProductWeightDisplay, classifyProduct } from '../utils/cannabisLimit';
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
 const HORIZONTAL_PADDING = 14;
@@ -94,33 +95,6 @@ const HOME_SORT_OPTIONS: { id: SortOption; label: string }[] = [
   { id: 'thc_asc', label: 'THC: Low to High' },
 ];
 
-const HeroSwiper = React.memo(() => {
-  return (
-    <View style={styles.heroSection}>
-      <SwiperFlatList
-        autoplay
-        autoplayDelay={3}
-        autoplayLoop
-        autoplayLoopKeepAnimation
-        data={HERO_IMAGES}
-        index={0}
-        showPagination={false}
-        renderItem={({ item }: { item: (typeof HERO_IMAGES)[0] }) => (
-          <View style={styles.slideItemContainer}>
-            <View style={styles.bannerCard}>
-              <Image
-                source={item.source}
-                style={styles.bannerImage}
-                resizeMode="cover"
-              />
-            </View>
-          </View>
-        )}
-      />
-    </View>
-  );
-});
-
 const ProductCardSkeleton = ({ pulseAnim }: { pulseAnim: Animated.Value }) => (
   <Animated.View style={[styles.productCard, { opacity: pulseAnim }]}>
     <View style={styles.skeletonImage} />
@@ -142,6 +116,7 @@ const ProductCardSkeleton = ({ pulseAnim }: { pulseAnim: Animated.Value }) => (
 
 const HomeScreen = () => {
   // ── Local State & Refs (Primitive Hooks First) ───────────────
+  const [bannerRefreshTrigger, setBannerRefreshTrigger] = useState(0);
   const [showSortModal, setShowSortModal] = useState(false);
   const [showCategoryModal, setShowCategoryModal] = useState(false);
   const [showHomeFilterModal, setShowHomeFilterModal] = useState(false);
@@ -198,7 +173,6 @@ const HomeScreen = () => {
   const openProfile = useProfileStore(state => state.openProfile);
 
   // ── Curated Store (New Arrivals & Best Sellers) ──────────────
-  const openCuratedModal = useCuratedStore(state => state.openCuratedModal);
   const newArrivals = useCuratedStore(state => state.newArrivals);
   const bestSellers = useCuratedStore(state => state.bestSellers);
   const fetchNewArrivals = useCuratedStore(state => state.fetchNewArrivals);
@@ -215,30 +189,115 @@ const HomeScreen = () => {
   const [nicotineProducts, setNicotineProducts] = useState<Product[]>([]);
   const [isLoadingCategoryShowcase, setIsLoadingCategoryShowcase] = useState(false);
 
-  // ── Deals Section State ─────────────────────────────────────
-  const [dealsProducts, setDealsProducts] = useState<Product[]>([]);
-  const [dealsTotalCount, setDealsTotalCount] = useState<number>(0);
-  const [isLoadingDeals, setIsLoadingDeals] = useState<boolean>(false);
+  // ── Cannabis On Sale Section State (mirrors HomePage.jsx) ────
+  const [showSaleProductsSection, setShowSaleProductsSection] = useState<boolean>(true);
+  const [nicotineSaleProducts, setNicotineSaleProducts] = useState<Product[]>([]);
+  const [cannabisSaleProducts, setCannabisSaleProducts] = useState<Product[]>([]);
+  const [isLoadingSaleProducts, setIsLoadingSaleProducts] = useState<boolean>(false);
 
-  const fetchDeals = useCallback(async () => {
+  const fetchCannabisOnSale = useCallback(async () => {
     try {
-      setIsLoadingDeals(true);
-      const url = `${API_ENDPOINTS.products}?onSale=true&inStock=true&hasImageOrInStock=true&sortBy=modified&sortOrder=DESC&limit=8`;
-      const res = await fetch(url);
-      const json = await res.json();
-      const list: Product[] = Array.isArray(json?.products)
-        ? json.products
-        : Array.isArray(json?.data)
-        ? json.data
-        : Array.isArray(json)
-        ? json
-        : [];
-      setDealsProducts(list);
-      setDealsTotalCount(json?.total || list.length);
+      setIsLoadingSaleProducts(true);
+
+      // Respect storefront visibility setting if configured
+      try {
+        const settingsRes = await fetch(`${API_ENDPOINTS.publicSettings}?_t=${Date.now()}`);
+        const settingsData = await settingsRes.json();
+        if (settingsData?.success && settingsData?.settings?.show_sale_products !== undefined) {
+          const val = settingsData.settings.show_sale_products;
+          setShowSaleProductsSection(val === 'true' || val === true);
+        }
+      } catch {}
+
+      const hasValidPrice = (p: any) => {
+        if (!p) return false;
+        const rawPrice =
+          p.retail_price !== undefined ? parseFloat(p.retail_price) : parseFloat(p.price || '0');
+        return !isNaN(rawPrice) && rawPrice > 0;
+      };
+
+      const isProductInStock = (p: any) => {
+        if (!p || !hasValidPrice(p)) return false;
+        if (p.inStock === false) return false;
+        const stock =
+          p.qty_available !== undefined && p.qty_available !== null
+            ? parseFloat(String(p.qty_available))
+            : null;
+        return stock === null || isNaN(stock) || stock > 0;
+      };
+
+      const isProductOnSale = (p: any) => {
+        const rawPrice = parseFloat(p.retail_price || p.price || '0');
+        const rawDiscount = parseFloat(p.discounted_price || p.sale_price || '0');
+        return (
+          (p.on_sale === 1 || p.on_sale === true || (rawDiscount > 0 && rawDiscount < rawPrice)) &&
+          rawDiscount > 0 &&
+          rawDiscount < rawPrice
+        );
+      };
+
+      const cleanList = (arr: any[]) =>
+        (Array.isArray(arr) ? arr : []).filter(p => isProductOnSale(p) && isProductInStock(p));
+
+      const [resCannabis, resGeneral] = await Promise.allSettled([
+        fetch(
+          `${API_ENDPOINTS.saleProducts}?limit=48&inStock=true&category=${encodeURIComponent(
+            ALL_CANNABIS_QUERY,
+          )}`,
+        ).then(r => r.json()),
+        fetch(`${API_ENDPOINTS.saleProducts}?limit=48&inStock=true`).then(r => r.json()),
+      ]);
+
+      const rawCannabis =
+        resCannabis.status === 'fulfilled'
+          ? resCannabis.value?.products || resCannabis.value?.data || []
+          : [];
+      const rawGeneral =
+        resGeneral.status === 'fulfilled'
+          ? resGeneral.value?.products || resGeneral.value?.data || []
+          : [];
+
+      const allMap = new Map<string, Product>();
+      [...rawCannabis, ...rawGeneral].forEach((p: Product) => {
+        const id = String(p.pk || p.sku || p.product_name || '');
+        if (id && !allMap.has(id)) {
+          allMap.set(id, p);
+        }
+      });
+
+      const validNicotineItems = cleanList(Array.from(allMap.values())).filter(
+        p => classifyProduct(p) === 'nicotine',
+      );
+      setNicotineSaleProducts(validNicotineItems);
+
+      const validItems = cleanList(Array.from(allMap.values())).filter(
+        p => classifyProduct(p) !== 'nicotine',
+      );
+
+      if (validItems.length === 0) {
+        try {
+          const fallbackRes = await fetch(
+            `${API_ENDPOINTS.products}?category=${encodeURIComponent(
+              ALL_CANNABIS_QUERY,
+            )}&onSale=true&inStock=true&hasImageOrInStock=true&limit=24`,
+          ).then(r => r.json());
+          const fallbackList = fallbackRes?.products || fallbackRes?.data || [];
+          cleanList(fallbackList)
+            .filter(p => classifyProduct(p) !== 'nicotine')
+            .forEach((p: Product) => {
+              const id = String(p.pk || p.sku || p.product_name || '');
+              if (id && !allMap.has(id)) {
+                validItems.push(p);
+              }
+            });
+        } catch {}
+      }
+
+      setCannabisSaleProducts(validItems);
     } catch (err) {
-      console.warn('Failed to fetch deals for HomeScreen:', err);
+      console.warn('Failed to fetch Cannabis On Sale for HomeScreen:', err);
     } finally {
-      setIsLoadingDeals(false);
+      setIsLoadingSaleProducts(false);
     }
   }, []);
 
@@ -308,15 +367,15 @@ const HomeScreen = () => {
   }, []);
 
   const displayedCannabis = useMemo(() => {
-    if (cannabisProducts.length > 0) return cannabisProducts.slice(0, 4);
+    if (cannabisProducts.length > 0) return cannabisProducts.slice(0, 2);
     const catSet = new Set(ALL_CANNABIS_QUERY.split(',').map(c => c.trim().toLowerCase()));
-    return products.filter(p => catSet.has((p.category || '').toLowerCase())).slice(0, 4);
+    return products.filter(p => catSet.has((p.category || '').toLowerCase())).slice(0, 2);
   }, [cannabisProducts, products]);
 
   const displayedNicotine = useMemo(() => {
-    if (nicotineProducts.length > 0) return nicotineProducts.slice(0, 4);
+    if (nicotineProducts.length > 0) return nicotineProducts.slice(0, 2);
     const catSet = new Set(ALL_NICOTINE_QUERY.split(',').map(c => c.trim().toLowerCase()));
-    return products.filter(p => catSet.has((p.category || '').toLowerCase())).slice(0, 4);
+    return products.filter(p => catSet.has((p.category || '').toLowerCase())).slice(0, 2);
   }, [nicotineProducts, products]);
 
   // Use all categories from backend if loaded, fallback to derived set
@@ -333,15 +392,15 @@ const HomeScreen = () => {
     return ['All', ...Array.from(set)];
   }, [storeCategories, products]);
 
-  // Load distinct categories, new arrivals, best sellers, category showcase, dynamic sections & deals on mount
+  // Load distinct categories, new arrivals, best sellers, category showcase, dynamic sections & cannabis on sale on mount
   useEffect(() => {
     fetchCategories();
     fetchNewArrivals();
     fetchBestSellers();
     fetchCategoryShowcase();
     fetchHomeSections();
-    fetchDeals();
-  }, [fetchCategories, fetchNewArrivals, fetchBestSellers, fetchCategoryShowcase, fetchHomeSections, fetchDeals]);
+    fetchCannabisOnSale();
+  }, [fetchCategories, fetchNewArrivals, fetchBestSellers, fetchCategoryShowcase, fetchHomeSections, fetchCannabisOnSale]);
 
   const handleRefresh = useCallback(() => {
     refreshProducts();
@@ -349,12 +408,14 @@ const HomeScreen = () => {
     fetchBestSellers();
     fetchCategoryShowcase();
     fetchHomeSections();
-    fetchDeals();
-  }, [refreshProducts, fetchNewArrivals, fetchBestSellers, fetchCategoryShowcase, fetchHomeSections, fetchDeals]);
+    fetchCannabisOnSale();
+    setBannerRefreshTrigger(prev => prev + 1);
+  }, [refreshProducts, fetchNewArrivals, fetchBestSellers, fetchCategoryShowcase, fetchHomeSections, fetchCannabisOnSale]);
 
   // ── Reset Filters when navigating away to another screen or returning to Home ──
   useFocusEffect(
     useCallback(() => {
+      setBannerRefreshTrigger(prev => prev + 1);
       // If returning to Home and filters are non-default, reset them
       const state = useProductStore.getState();
       if (
@@ -618,52 +679,190 @@ const HomeScreen = () => {
 
     return (
       <View style={styles.headerContent}>
-        {/* ── 1. Hero Carousel using react-native-swiper-flatlist ── */}
-        <HeroSwiper />
+        {/* ── 1. Dynamic Promotional Hero Banner Carousel (from /api/banners) ── */}
+        <DynamicBannerSlider
+          placement="home"
+          fallbackImages={HERO_IMAGES}
+          refreshTrigger={bannerRefreshTrigger}
+          horizontalPadding={HORIZONTAL_PADDING}
+          bannerHeight={BANNER_HEIGHT}
+        />
 
-        {/* ── 2. Promotional Deals Section (Above Best Sellers) ── */}
-        <View style={[styles.homeCuratedSection, styles.homeCuratedSectionDeals]}>
-          <View style={styles.homeCuratedHeader}>
-            <View style={styles.homeCuratedTitleCol}>
-              <View style={styles.curatedTitleRow}>
-                <View style={styles.titleIconBoxDeals}>
-                  <Crown size={16} color="#E11D48" strokeWidth={2.4} />
-                </View>
-                <Text style={styles.homeCuratedTitle}>
-                  Deals 
-                </Text>
-              </View>
-              <Text style={styles.homeCuratedSub}>
-                {dealsTotalCount > 0
-                  ? `${dealsTotalCount} Deals on Sale Available`
-                  : 'Limited-time deals & member savings'}
-              </Text>
-            </View>
-
-            <TouchableOpacity
-              style={styles.seeMoreHeaderBtn}
-              onPress={() => navigation.navigate('Deals')}
-              activeOpacity={0.75}>
-              <Text style={[styles.seeMoreHeaderText, { color: '#E11D48' }]}>See More</Text>
-              <ChevronRight size={15} color="#E11D48" strokeWidth={2.4} />
-            </TouchableOpacity>
+        {/* ── 1.5. Explore Our Collections (2 Compact Cards Visible Side-by-Side) ── */}
+        <View style={styles.collectionsSection}>
+          <View style={styles.collectionsHeader}>
+           
+            <Text style={styles.collectionsTitle}>CANNABIS &amp; NICOTINE VAPE</Text>
+            <Text style={styles.collectionsSubtitle}>
+              Select your preferred collection to discover lab-tested craft cannabis or premium nicotine vape devices and pods.
+            </Text>
           </View>
 
-          {isLoadingDeals && dealsProducts.length === 0 ? (
-            <View style={styles.homeCuratedGrid}>
-              <ProductCardSkeleton pulseAnim={pulseAnim} />
-              <ProductCardSkeleton pulseAnim={pulseAnim} />
-            </View>
-          ) : (
-            <View style={styles.homeCuratedGrid}>
-              {dealsProducts.slice(0, 4).map(item =>
-                renderProductCard(item, `deal-${item.pk || item.sku || item.product_name}`)
-              )}
-            </View>
-          )}
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.collectionsScrollContent}>
+            {/* Card 1: Nicotine Vape */}
+            <TouchableOpacity
+              style={styles.collectionCard}
+              activeOpacity={0.9}
+              onPress={() => navigateToCategory('Nicotine')}>
+              <View style={styles.collectionCardGlow} />
+              <View style={styles.collectionCardTop}>
+                <View style={styles.collectionCardImageWrap}>
+                  <Image
+                    source={require('../assets/Images/cannabis.png')}
+                    style={styles.collectionCardImage}
+                    resizeMode="cover"
+                  />
+                </View>
+                <Text style={styles.collectionCardTitle} numberOfLines={1}>
+                  NICOTINE VAPE
+                </Text>
+                <Text style={styles.collectionCardDesc} numberOfLines={2}>
+                  Closed pods, disposables, e-liquids &amp; hardware.
+                </Text>
+              </View>
+              <View style={styles.collectionCtaBtn}>
+                <Text style={styles.collectionCtaText} numberOfLines={1}>
+                  SHOP NICOTINE
+                </Text>
+                <ArrowRight size={11} color="#0F172A" strokeWidth={2.6} />
+              </View>
+            </TouchableOpacity>
+
+            {/* Card 2: Cannabis */}
+            <TouchableOpacity
+              style={styles.collectionCard}
+              activeOpacity={0.9}
+              onPress={() => navigateToCategory('Cannabis')}>
+              <View style={styles.collectionCardGlow} />
+              <View style={styles.collectionCardTop}>
+                <View style={styles.collectionCardImageWrap}>
+                  <Image
+                    source={require('../assets/Images/Nicotine.png')}
+                    style={styles.collectionCardImage}
+                    resizeMode="cover"
+                  />
+                </View>
+                <Text style={styles.collectionCardTitle} numberOfLines={1}>
+                  CANNABIS
+                </Text>
+                <Text style={styles.collectionCardDesc} numberOfLines={2}>
+                  Craft flower, pre-rolls, extracts &amp; edibles.
+                </Text>
+              </View>
+              <View style={styles.collectionCtaBtn}>
+                <Text style={styles.collectionCtaText} numberOfLines={1}>
+                  SHOP CANNABIS
+                </Text>
+                <ArrowRight size={11} color="#0F172A" strokeWidth={2.6} />
+              </View>
+            </TouchableOpacity>
+          </ScrollView>
         </View>
 
-      {/* ── 3. Best Sellers Section (Max 4 Cards + See More) ── */}
+        {/* ── 3. Nicotine Vapes On Sale Section ── */}
+        {showSaleProductsSection && nicotineSaleProducts.length > 0 && (
+          <View style={styles.cannabisSaleSection}>
+            <View style={styles.cannabisSaleHeader}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 4 }}>
+                <View style={styles.specialOffersBadge}>
+                  <Sparkles size={11} color="#E11D48" strokeWidth={2.4} />
+                  <Text style={styles.specialOffersBadgeText}>SPECIAL OFFERS</Text>
+                </View>
+                <View style={styles.cannabisTagBadge}>
+                  <Text style={styles.cannabisTagBadgeText}>NICOTINE</Text>
+                </View>
+              </View>
+
+              <View style={styles.cannabisSaleSubRow}>
+                <Text style={styles.cannabisSaleHeading}>NICOTINE VAPES ON SALE</Text>
+
+                <TouchableOpacity
+                  style={styles.seeMoreHeaderBtn}
+                  onPress={() =>
+                    navigation.navigate('Deals', { title: 'Nicotine Vapes On Sale' })
+                  }
+                  activeOpacity={0.75}>
+                  <Text style={styles.seeMoreHeaderText}>
+                    See More ({nicotineSaleProducts.length})
+                  </Text>
+                  <ChevronRight size={13} color="#0166dc" strokeWidth={2.5} />
+                </TouchableOpacity>
+              </View>
+            </View>
+
+            <View style={styles.homeCuratedGrid}>
+              {nicotineSaleProducts
+                .slice(0, 2)
+                .map(item =>
+                  renderProductCard(
+                    item,
+                    `nic-sale-${item.pk || item.sku || item.product_name}`,
+                  ),
+                )}
+            </View>
+          </View>
+        )}
+
+        {/* ── 4. Cannabis On Sale Section (Matches Frontend HomePage Section 3B) ── */}
+        {showSaleProductsSection && (isLoadingSaleProducts || cannabisSaleProducts.length > 0) && (
+          <View style={styles.cannabisSaleSection}>
+            {/* Section Header Row */}
+            <View style={styles.cannabisSaleHeader}>
+              <View style={styles.cannabisSalePillsRow}>
+                <View style={styles.specialOffersBadge}>
+                  <Sparkles size={11} color="#E11D48" strokeWidth={2.4} />
+                  <Text style={styles.specialOffersBadgeText}>SPECIAL OFFERS</Text>
+                </View>
+                <View style={styles.cannabisTagBadge}>
+                  <Text style={styles.cannabisTagBadgeText}>CANNABIS</Text>
+                </View>
+              </View>
+
+              <View style={styles.cannabisSaleSubRow}>
+                <Text style={styles.cannabisSaleHeading}>CANNABIS ON SALE</Text>
+
+                {cannabisSaleProducts.length > 0 && (
+                  <TouchableOpacity
+                    style={styles.seeMoreHeaderBtn}
+                    onPress={() =>
+                      navigation.navigate('Deals', {
+                        title: 'Cannabis On Sale',
+                        customProducts: cannabisSaleProducts,
+                      })
+                    }
+                    activeOpacity={0.75}>
+                    <Text style={styles.seeMoreHeaderText}>
+                      See More ({cannabisSaleProducts.length})
+                    </Text>
+                    <ChevronRight size={13} color="#0166dc" strokeWidth={2.5} />
+                  </TouchableOpacity>
+                )}
+              </View>
+            </View>
+
+            {/* 2-Column Mobile Responsive Product Grid */}
+            {isLoadingSaleProducts && cannabisSaleProducts.length === 0 ? (
+              <View style={styles.homeCuratedGrid}>
+                <ProductCardSkeleton pulseAnim={pulseAnim} />
+                <ProductCardSkeleton pulseAnim={pulseAnim} />
+              </View>
+            ) : (
+              <View style={styles.homeCuratedGrid}>
+                {cannabisSaleProducts.slice(0, 2).map(item =>
+                  renderProductCard(
+                    item,
+                    `can-sale-${item.pk || item.sku || item.product_name}`,
+                  ),
+                )}
+              </View>
+            )}
+          </View>
+        )}
+
+      {/* ── 3. Best Sellers Section (Max 2 Cards + See More) ── */}
       <View style={[styles.homeCuratedSection, styles.homeCuratedSectionBest]}>
         <View style={styles.homeCuratedHeader}>
           <View style={styles.homeCuratedTitleCol}>
@@ -684,10 +883,17 @@ const HomeScreen = () => {
 
           <TouchableOpacity
             style={styles.seeMoreHeaderBtn}
-            onPress={() => openCuratedModal('best-sellers')}
+            onPress={() =>
+              navigation.navigate('Deals', {
+                title: 'Best Sellers',
+                customProducts: bestSellers,
+              })
+            }
             activeOpacity={0.75}>
-            <Text style={[styles.seeMoreHeaderText, { color: '#B45309' }]}>See More</Text>
-            <ChevronRight size={15} color="#B45309" strokeWidth={2.4} />
+            <Text style={styles.seeMoreHeaderText}>
+              See More ({bestSellers.length})
+            </Text>
+            <ChevronRight size={13} color="#0166dc" strokeWidth={2.5} />
           </TouchableOpacity>
         </View>
 
@@ -698,7 +904,7 @@ const HomeScreen = () => {
           </View>
         ) : (
           <View style={styles.homeCuratedGrid}>
-            {bestSellers.slice(0, 4).map(item =>
+            {bestSellers.slice(0, 2).map(item =>
               renderProductCard(item, `best-${item.pk || item.sku || item.product_name}`)
             )}
           </View>
@@ -708,7 +914,7 @@ const HomeScreen = () => {
       </View>
 
 
-      {/* ── 2. New Arrivals Section (Max 4 Cards + See More) ── */}
+      {/* ── 2. New Arrivals Section (Max 2 Cards + See More) ── */}
       <View style={styles.homeCuratedSection}>
         <View style={styles.homeCuratedHeader}>
           <View style={styles.homeCuratedTitleCol}>
@@ -730,10 +936,17 @@ const HomeScreen = () => {
 
           <TouchableOpacity
             style={styles.seeMoreHeaderBtn}
-            onPress={() => openCuratedModal('new-arrivals')}
+            onPress={() =>
+              navigation.navigate('Deals', {
+                title: 'New Arrivals',
+                customProducts: newArrivals,
+              })
+            }
             activeOpacity={0.75}>
-            <Text style={styles.seeMoreHeaderText}>See More</Text>
-            <ChevronRight size={15} color="#0166dc" strokeWidth={2.4} />
+            <Text style={styles.seeMoreHeaderText}>
+              See More ({newArrivals.length})
+            </Text>
+            <ChevronRight size={13} color="#0166dc" strokeWidth={2.5} />
           </TouchableOpacity>
         </View>
 
@@ -744,26 +957,18 @@ const HomeScreen = () => {
           </View>
         ) : (
           <View style={styles.homeCuratedGrid}>
-            {newArrivals.slice(0, 4).map(item =>
+            {newArrivals.slice(0, 2).map(item =>
               renderProductCard(item, `new-${item.pk || item.sku || item.product_name}`)
             )}
           </View>
         )}
 
-        {/* <TouchableOpacity
-          style={styles.seeMoreBottomBtn}
-          onPress={() => openCuratedModal('new-arrivals')}
-          activeOpacity={0.85}>
-          <Text style={styles.seeMoreBottomBtnText}>See More New Arrivals</Text>
-          <ArrowRight size={15} color="#0F172A" strokeWidth={2.4} />
-        </TouchableOpacity> */}
       </View>
 
       {/* ── 3.5. Dynamic Custom Sections (Configured via Home Page Section Master) ── */}
       {homeSections.map((sec, secIdx) => {
-        const isExpanded = Boolean(expandedSections[sec.id]);
-        const displayed = isExpanded ? sec.products : sec.products.slice(0, 4);
-        const hasMore = sec.products.length > 4;
+        const displayed = sec.products.slice(0, 2);
+        const hasMore = sec.products.length > 2;
 
         return (
           <View
@@ -771,12 +976,7 @@ const HomeScreen = () => {
             style={[styles.homeCuratedSection, styles.homeCuratedSectionDynamic]}>
             <View style={styles.homeCuratedHeader}>
               <View style={styles.homeCuratedTitleCol}>
-                <View style={styles.homeCuratedBadgeRow}>
-                  <View style={[styles.homeCuratedBadge, styles.badgeDynamic]}>
-                    <Sparkles size={11} color="#1D4ED8" />
-                    <Text style={styles.badgeTextDynamic}>FEATURED</Text>
-                  </View>
-                </View>
+               
                 <Text style={styles.homeCuratedTitle}>{sec.heading}</Text>
                 {sec.sub_heading ? (
                   <Text style={styles.homeCuratedSub}>{sec.sub_heading}</Text>
@@ -791,20 +991,16 @@ const HomeScreen = () => {
                 <TouchableOpacity
                   style={styles.seeMoreHeaderBtn}
                   onPress={() =>
-                    setExpandedSections(prev => ({
-                      ...prev,
-                      [sec.id]: !prev[sec.id],
-                    }))
+                    navigation.navigate('Deals', {
+                      title: sec.heading,
+                      customProducts: sec.products,
+                    })
                   }
                   activeOpacity={0.75}>
-                  <Text style={[styles.seeMoreHeaderText, { color: '#1D4ED8' }]}>
-                    {isExpanded ? 'Show Less' : 'See More'}
+                  <Text style={styles.seeMoreHeaderText}>
+                    See More ({sec.products.length})
                   </Text>
-                  {isExpanded ? (
-                    <ChevronUp size={15} color="#1D4ED8" strokeWidth={2.4} />
-                  ) : (
-                    <ChevronRight size={15} color="#1D4ED8" strokeWidth={2.4} />
-                  )}
+                  <ChevronRight size={13} color="#0166dc" strokeWidth={2.5} />
                 </TouchableOpacity>
               )}
             </View>
@@ -819,6 +1015,7 @@ const HomeScreen = () => {
       })}
 
       {/* ── 4. Two Category Showcase Images (1. Cannabis & 2. Nicotine) ── */}
+      {false && (<>
       <View style={styles.categoryShowcaseSection}>
         <View style={styles.categoryShowcaseHeader}>
           <Text style={styles.categoryShowcaseTitle}>Shop by Category</Text>
@@ -910,7 +1107,7 @@ const HomeScreen = () => {
           </View>
         ) : (
           <View style={styles.homeCuratedGrid}>
-            {displayedCannabis.slice(0, 4).map(item =>
+            {displayedCannabis.slice(0, 2).map(item =>
               renderProductCard(item, `cannabis-${item.pk || item.sku || item.product_name}`)
             )}
           </View>
@@ -919,7 +1116,7 @@ const HomeScreen = () => {
       
       </View>
 
-      {/* ── 6. Nicotine Products Section (Max 4 Cards + See More) ── */}
+      {/* ── 6. Nicotine Products Section (Max 2 Cards + See More) ── */}
       <View style={[styles.homeCuratedSection, styles.homeCuratedSectionNicotine]}>
         <View style={styles.homeCuratedHeader}>
           <View style={styles.homeCuratedTitleCol}>
@@ -951,7 +1148,7 @@ const HomeScreen = () => {
           </View>
         ) : (
           <View style={styles.homeCuratedGrid}>
-            {displayedNicotine.slice(0, 4).map(item =>
+            {displayedNicotine.slice(0, 2).map(item =>
               renderProductCard(item, `nicotine-${item.pk || item.sku || item.product_name}`)
             )}
           </View>
@@ -994,6 +1191,7 @@ const HomeScreen = () => {
           )}
         </TouchableOpacity>
       </View>
+      </>)}
 
       {/* Active Filter Bar (shows when any filter is active) */}
       {activeFiltersCount > 0 && (
@@ -1043,10 +1241,10 @@ const HomeScreen = () => {
         item.category.toLowerCase().includes('disposable vapes'));
     const showStrainBadge = !isNicotine && Boolean(strain);
 
-    // 1) Indica: Blue, Hybrid: Black, Sativa: Red
-    let strainBadgeStyle = styles.hybridBadge;
-    let strainTextStyle = styles.hybridText;
-    let strainDotStyle = styles.hybridDot;
+    // 1) Indica: Blue, Hybrid: Black, Sativa: Red, Blend: Slate-Blue
+    let strainBadgeStyle = styles.blendBadge;
+    let strainTextStyle = styles.blendText;
+    let strainDotStyle = styles.blendDot;
     if (strain) {
       const lower = strain.toLowerCase();
       if (lower.includes('sativa')) {
@@ -1057,10 +1255,13 @@ const HomeScreen = () => {
         strainBadgeStyle = styles.indicaBadge;
         strainTextStyle = styles.indicaText;
         strainDotStyle = styles.indicaDot;
+      } else if (lower.includes('hybrid')) {
+        strainBadgeStyle = styles.hybridBadge;
+        strainTextStyle = styles.hybridText;
+        strainDotStyle = styles.hybridDot;
       }
     }
 
-    const priceNum = parseFloat(item.retail_price || '0');
     const retailPrice = parseFloat(item.retail_price || '0');
     const rawDiscount =
       item.discounted_price !== undefined && item.discounted_price !== null
@@ -1070,17 +1271,14 @@ const HomeScreen = () => {
       rawDiscount !== null && !isNaN(rawDiscount) && rawDiscount > 0 && rawDiscount < retailPrice;
     const effectivePrice = isOnSale ? rawDiscount : retailPrice;
 
-    const discountAmount = isOnSale
-      ? item.discount_amount
-        ? parseFloat(String(item.discount_amount)).toFixed(2)
-        : (retailPrice - rawDiscount).toFixed(2)
-      : null;
-
     const discountPercent = isOnSale && retailPrice > 0
       ? item.discount_percent
         ? Math.round(Number(item.discount_percent))
         : Math.round(((retailPrice - rawDiscount) / retailPrice) * 100)
       : null;
+
+    const thcLevelNum = !isNicotine ? parseFloat(item.thC_LEVEL || '0') : 0;
+    const cbdLevelNum = !isNicotine ? parseFloat(item.cbD_LEVEL || '0') : 0;
 
     const itemKey = item.pk || item.sku || item.product_name;
     const isAdded = addedProductId === itemKey;
@@ -1088,10 +1286,11 @@ const HomeScreen = () => {
       item.qty_available !== undefined && item.qty_available !== null
         ? parseFloat(String(item.qty_available))
         : 99;
+    const isOutOfStock = rawQty <= 0;
 
     return (
       <View key={key || itemKey} style={styles.productCard}>
-        {/* Card Image Container – Tapping opens big image and details */}
+        {/* Card Image Container – Tapping opens detail modal */}
         <TouchableOpacity
           style={styles.imageWrap}
           activeOpacity={0.9}
@@ -1108,17 +1307,16 @@ const HomeScreen = () => {
             </View>
           )}
 
-          {/* 2) Highlighted Strain Badge */}
+          {/* Top-Left Floating Badges: Strain Pill + Sale Pill */}
           {showStrainBadge ? (
             <View style={[styles.strainBadge, strainBadgeStyle]}>
-              {/* <View style={[styles.strainDot, strainDotStyle]} /> */}
+              <View style={[styles.strainDot, strainDotStyle]} />
               <Text style={[styles.strainText, strainTextStyle]}>{strain}</Text>
             </View>
           ) : null}
 
-          {/* Sale badge if on sale */}
           {isOnSale && (
-            <View style={[styles.saleBadge, { top: showStrainBadge ? 32 : 8 }]}>
+            <View style={[styles.saleBadge, { top: showStrainBadge ? 34 : 8 }]}>
               <Sparkles size={9} color="#FFFFFF" strokeWidth={2.5} />
               <Text style={styles.saleBadgeText}>
                 SALE {discountPercent ? `-${discountPercent}%` : ''}
@@ -1126,8 +1324,8 @@ const HomeScreen = () => {
             </View>
           )}
 
-          {/* Top-Right: Stock badge if low stock */}
-          {rawQty <= 0 ? (
+          {/* Top-Right: Low Stock / Sold Out Pill */}
+          {isOutOfStock ? (
             <View style={[styles.stockBadge, styles.stockBadgeSoldOut]}>
               <Text style={styles.stockBadgeText}>SOLD OUT</Text>
             </View>
@@ -1138,92 +1336,93 @@ const HomeScreen = () => {
           ) : null}
         </TouchableOpacity>
 
-        {/* Card Body */}
+        {/* Card Body (Space-between keeps bottom price bar aligned across rows) */}
         <View style={styles.cardBody}>
-          {/* Brand & Weight */}
-          <View style={styles.brandRow}>
-            <Text style={styles.brandText} numberOfLines={1}>
-              {item.brand?.trim() || 'PHARSYDE'}
-            </Text>
-            {getProductWeightDisplay(item) ? (
-              <View style={styles.weightBadge}>
-                <Text style={styles.weightBadgeText}>
-                  {getProductWeightDisplay(item)}
-                </Text>
-              </View>
-            ) : null}
-          </View>
-
-          {/* Product Title – Tapping opens detail view */}
-          <TouchableOpacity
-            activeOpacity={0.8}
-            onPress={() => openDetail(item)}>
-            <Text style={styles.productName} numberOfLines={2}>
-              {item.product_name}
-            </Text>
-          </TouchableOpacity>
-
-          {/* Key Specs: THC / Category */}
-          <View style={styles.specsRow}>
-            {parseFloat(item.thC_LEVEL || '0') > 0 ? (
-              <View style={styles.thcBadge}>
-                <Text style={styles.thcBadgeLabel}>THC</Text>
-                <Text style={styles.thcBadgeValue}>
-                  {parseFloat(item.thC_LEVEL || '0').toFixed(1)}%
-                </Text>
-              </View>
-            ) : (
-              <View style={styles.categoryBadgePill}>
-                <Text style={styles.categoryTag} numberOfLines={1}>
-                  {item.category || 'Product'}
-                </Text>
-              </View>
-            )}
-          </View>
-
-          {/* Price & Add Button */}
-          <View style={styles.priceRow}>
-            <View style={styles.priceWrap}>
-              {isOnSale ? (
-                <View style={styles.dealPriceCol}>
-                  <Text style={styles.salePriceLabel}>
-                    SALE PRICE {discountPercent ? `(-${discountPercent}%)` : ''}
+          <View style={styles.cardTopInfo}>
+            {/* Brand & Weight */}
+            <View style={styles.brandRow}>
+              <Text style={styles.brandText} numberOfLines={1}>
+                {item.brand?.trim() || 'PHARSYDE'}
+              </Text>
+              {getProductWeightDisplay(item) ? (
+                <View style={styles.weightBadge}>
+                  <Text style={styles.weightBadgeText}>
+                    {getProductWeightDisplay(item)}
                   </Text>
-                  <View style={styles.effectivePriceRow}>
-                    <Text
-                      style={[
-                        styles.originalPriceText,
-                        { textDecorationLine: 'line-through', color: '#94A3B8' },
-                      ]}>
-                      ${retailPrice.toFixed(2)}
-                    </Text>
-                    <Text style={styles.salePriceText}>${effectivePrice.toFixed(2)}</Text>
-                    <Text style={styles.priceCurrency}>CAD</Text>
-                  </View>
-                  {discountAmount && Number(discountAmount) > 0 && (
-                    <View style={styles.savingsPill}>
-                      <Text style={styles.savingsPillText}>Save ${discountAmount}</Text>
-                    </View>
-                  )}
                 </View>
+              ) : null}
+            </View>
+
+            {/* Product Title – Tapping opens detail view */}
+            <TouchableOpacity
+              activeOpacity={0.8}
+              onPress={() => openDetail(item)}>
+              <Text style={styles.productName} numberOfLines={2}>
+                {item.product_name}
+              </Text>
+            </TouchableOpacity>
+
+            {/* Key Specs: THC / CBD (Cannabis) or Category */}
+            <View style={styles.specsRow}>
+              {thcLevelNum > 0 || cbdLevelNum > 0 ? (
+                <>
+                  {thcLevelNum > 0 ? (
+                    <View style={styles.thcBadge}>
+                      <Text style={styles.thcBadgeLabel}>THC</Text>
+                      <Text style={styles.thcBadgeValue}>{thcLevelNum.toFixed(1)}%</Text>
+                    </View>
+                  ) : null}
+                  {cbdLevelNum > 0 ? (
+                    <View style={styles.thcBadge}>
+                      <Text style={styles.thcBadgeLabel}>CBD</Text>
+                      <Text style={styles.thcBadgeValue}>{cbdLevelNum.toFixed(1)}%</Text>
+                    </View>
+                  ) : null}
+                </>
               ) : (
-                <View style={styles.regularPriceRow}>
-                  <Text style={styles.priceText}>
-                    ${retailPrice.toFixed(2)}
+                <View style={styles.categoryBadgePill}>
+                  <Text style={styles.categoryTag} numberOfLines={1}>
+                    {item.category || 'Product'}
                   </Text>
-                  <Text style={styles.priceCurrency}>CAD</Text>
                 </View>
               )}
             </View>
+          </View>
+
+          {/* Bottom Pricing & Action Bar (Mirrors Frontend ProductCard Mobile View) */}
+          <View style={styles.priceRow}>
+            <View style={styles.priceWrap}>
+              <Text style={styles.priceMicroLabel}>PRICE</Text>
+              <View style={styles.effectivePriceRow}>
+                {isOnSale && (
+                  <Text
+                    style={[
+                      styles.originalPriceText,
+                      { textDecorationLine: 'line-through', color: '#94A3B8' },
+                    ]}>
+                    ${retailPrice.toFixed(2)}
+                  </Text>
+                )}
+                <Text style={[styles.priceText, isOnSale && styles.salePriceText]}>
+                  ${effectivePrice.toFixed(2)}
+                </Text>
+                <Text style={styles.priceCurrency}>CAD</Text>
+              </View>
+            </View>
 
             <TouchableOpacity
-              style={[styles.addBtn, isAdded && styles.addBtnSuccess]}
+              style={[
+                styles.addBtn,
+                isAdded && styles.addBtnAdded,
+                isOutOfStock && styles.addBtnDisabled,
+              ]}
               activeOpacity={0.85}
-              onPress={() => handleAddToCart(item)}>
+              disabled={isOutOfStock}
+              onPress={() => !isOutOfStock && handleAddToCart(item)}>
               {isAdded ? (
-                <Check size={16} color="#FFFFFF" strokeWidth={3} />
+                <Check size={15} color="#3B82F6" strokeWidth={3} />
               ) : (
-                <Plus size={16} color="#FFFFFF" strokeWidth={2.5} />
+                <ShoppingBag size={15} color={isOutOfStock ? '#94A3B8' : '#FFFFFF'} strokeWidth={2.2} />
               )}
             </TouchableOpacity>
           </View>
@@ -1259,8 +1458,10 @@ const HomeScreen = () => {
         </View>
       </View>
 
-      {/* ── Fixed Search Bar & Right-Side Cart (Stable & Non-Unmounting) ── */}
-      <View style={styles.searchBarRow}>
+      {/* ── Curved Body Section After Header ───────────────────── */}
+      <View style={styles.curvedBodyContainer}>
+        {/* ── Fixed Search Bar & Right-Side Cart (Stable & Non-Unmounting) ── */}
+        <View style={styles.searchBarRow}>
         <View style={styles.searchBar}>
           <Search size={18} color={MUTED} style={styles.searchIcon} />
           <TextInput
@@ -1317,7 +1518,7 @@ const HomeScreen = () => {
         </ScrollView>
       ) : (
         <FlatList
-          data={filteredProducts}
+          data={[]}
           keyExtractor={item => item.pk || item.sku || item.product_name}
           numColumns={2}
           columnWrapperStyle={styles.columnWrapper}
@@ -1328,58 +1529,9 @@ const HomeScreen = () => {
           refreshing={isRefreshing}
           onRefresh={handleRefresh}
           keyboardShouldPersistTaps="handled"
-          ListEmptyComponent={
-            isSearchActive ? (
-              <View style={styles.searchSkeletonWrapper}>
-                <View style={styles.searchLoadingHeader}>
-                  <ActivityIndicator size="small" color="#0166dc" />
-                  <Text style={styles.searchLoadingText}>
-                    Searching products for "{searchText.trim()}"...
-                  </Text>
-                </View>
-                <View style={styles.columnWrapper}>
-                  <ProductCardSkeleton pulseAnim={pulseAnim} />
-                  <ProductCardSkeleton pulseAnim={pulseAnim} />
-                </View>
-                <View style={styles.columnWrapper}>
-                  <ProductCardSkeleton pulseAnim={pulseAnim} />
-                  <ProductCardSkeleton pulseAnim={pulseAnim} />
-                </View>
-              </View>
-            ) : (
-              <View style={styles.emptyContainer}>
-                <Text style={styles.emptyEmoji}>🔍</Text>
-                <Text style={styles.emptyTitle}>
-                  {searchText.trim() ? `No results for "${searchText.trim()}"` : 'No Products Found'}
-                </Text>
-                <Text style={styles.emptySub}>
-                  {searchText.trim()
-                    ? 'Try checking for typos or searching for a different keyword or SKU.'
-                    : 'Try adjusting your search query or category filters.'}
-                </Text>
-                {searchText.trim() ? (
-                  <TouchableOpacity
-                    style={styles.resetBtn}
-                    onPress={() => {
-                      setSearchText('');
-                      setSearchQuery('');
-                    }}>
-                    <Text style={styles.resetBtnText}>Clear Search</Text>
-                  </TouchableOpacity>
-                ) : (
-                  (searchQuery !== '' || selectedCategory !== 'All' || selectedSort !== 'default') && (
-                    <TouchableOpacity
-                      style={styles.resetBtn}
-                      onPress={resetFilters}>
-                      <Text style={styles.resetBtnText}>Reset Filters</Text>
-                    </TouchableOpacity>
-                  )
-                )}
-              </View>
-            )
-          }
         />
       )}
+      </View>
 
       {/* ── Sort Options Modal (Bottom Sheet Style) ────────────── */}
       <Modal
@@ -1885,7 +2037,7 @@ const ACCENT_DEEP = '#0166dc';
 const styles = StyleSheet.create({
   safeArea: {
     flex: 1,
-    backgroundColor: BG,
+    backgroundColor: '#FFFFFF',
   },
   // Header
   header: {
@@ -1894,9 +2046,18 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     paddingHorizontal: HORIZONTAL_PADDING,
     paddingVertical: 12,
-    borderBottomWidth: 1,
-    borderBottomColor: BORDER,
     backgroundColor: '#FFFFFF',
+  },
+  curvedBodyContainer: {
+    flex: 1,
+    backgroundColor: '#F1F5F9',
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
+    borderWidth: 0.5,
+    borderBottomWidth: 0,
+    borderColor: '#0166dc',
+    paddingTop: 14,
+    overflow: 'hidden',
   },
   logoWrapper: {
     justifyContent: 'center',
@@ -2303,12 +2464,12 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 4.5,
     paddingHorizontal: 8,
-    paddingVertical: 3.5,
-    borderRadius: 8,
+    paddingVertical: 3,
+    borderRadius: 999,
     borderWidth: 1,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.25,
+    shadowOpacity: 0.2,
     shadowRadius: 3,
     elevation: 3,
     zIndex: 10,
@@ -2320,7 +2481,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#DC2626',
     paddingHorizontal: 7,
     paddingVertical: 3,
-    borderRadius: 6,
+    borderRadius: 999,
     zIndex: 10,
   },
   stockBadgeSoldOut: {
@@ -2364,14 +2525,24 @@ const styles = StyleSheet.create({
     backgroundColor: '#93C5FD',
   },
   hybridBadge: {
-    backgroundColor: '#0F172A',
-    borderColor: '#334155',
+    backgroundColor: 'rgba(15, 23, 42, 0.88)',
+    borderColor: 'rgba(100, 116, 139, 0.45)',
   },
   hybridText: {
     color: '#FFFFFF',
   },
   hybridDot: {
     backgroundColor: '#94A3B8',
+  },
+  blendBadge: {
+    backgroundColor: 'rgba(15, 23, 42, 0.78)',
+    borderColor: 'rgba(96, 165, 250, 0.4)',
+  },
+  blendText: {
+    color: '#DBEAFE',
+  },
+  blendDot: {
+    backgroundColor: '#60A5FA',
   },
   categoryBadge: {
     backgroundColor: '#F1F5F9',
@@ -2385,9 +2556,14 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
 
-  // 3) Card Details & UI Changes
+  // 3) Card Details & UI Changes (Mirrors Frontend ProductCard Responsive Mobile View)
   cardBody: {
+    flex: 1,
     padding: 10,
+    justifyContent: 'space-between',
+  },
+  cardTopInfo: {
+    flexShrink: 1,
   },
   brandRow: {
     flexDirection: 'row',
@@ -2398,64 +2574,65 @@ const styles = StyleSheet.create({
   },
   brandText: {
     flex: 1,
-    fontSize: 10,
+    fontSize: 9.5,
     color: '#0166dc',
     fontWeight: '900',
     textTransform: 'uppercase',
-    letterSpacing: 0.5,
+    letterSpacing: 0.6,
   },
   weightBadge: {
     backgroundColor: '#F1F5F9',
     paddingHorizontal: 5,
     paddingVertical: 1.5,
-    borderRadius: 6,
+    borderRadius: 5,
     borderWidth: 1,
     borderColor: '#E2E8F0',
   },
   weightBadgeText: {
-    fontSize: 9.5,
-    fontWeight: '800',
+    fontSize: 9,
+    fontWeight: '700',
     color: '#475569',
   },
   productName: {
-    fontSize: 12.5,
+    fontSize: 12,
     fontWeight: '800',
     color: '#0F172A',
-    lineHeight: 17,
-    minHeight: 34,
+    lineHeight: 16.5,
+    minHeight: 33,
     marginBottom: 6,
   },
   specsRow: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     alignItems: 'center',
-    gap: 6,
+    gap: 4,
     marginBottom: 8,
   },
   thcBadge: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#EFF6FF',
+    backgroundColor: '#F1F5F9',
     paddingHorizontal: 6,
-    paddingVertical: 2,
+    paddingVertical: 2.5,
     borderRadius: 6,
     borderWidth: 1,
-    borderColor: '#DBEAFE',
+    borderColor: '#E2E8F0',
     gap: 3,
   },
   thcBadgeLabel: {
     fontSize: 9,
-    fontWeight: '700',
-    color: '#64748B',
+    fontWeight: '600',
+    color: '#94A3B8',
   },
   thcBadgeValue: {
-    fontSize: 10,
-    fontWeight: '900',
-    color: '#0166dc',
+    fontSize: 9.5,
+    fontWeight: '800',
+    color: '#0F172A',
   },
   categoryBadgePill: {
-    backgroundColor: '#F8FAFC',
+    backgroundColor: '#F1F5F9',
     paddingHorizontal: 6,
-    paddingVertical: 2,
+    paddingVertical: 2.5,
     borderRadius: 6,
     borderWidth: 1,
     borderColor: '#E2E8F0',
@@ -2469,12 +2646,24 @@ const styles = StyleSheet.create({
   },
   priceRow: {
     flexDirection: 'row',
-    alignItems: 'flex-end',
+    alignItems: 'center',
     justifyContent: 'space-between',
-    marginTop: 2,
+    paddingTop: 8,
+    borderTopWidth: 1,
+    borderTopColor: '#F1F5F9',
+    gap: 6,
   },
   priceWrap: {
     flex: 1,
+    minWidth: 0,
+  },
+  priceMicroLabel: {
+    fontSize: 8.5,
+    fontWeight: '700',
+    color: '#94A3B8',
+    textTransform: 'uppercase',
+    letterSpacing: 0.5,
+    marginBottom: 1,
   },
   dealPriceCol: {
     flex: 1,
@@ -2491,18 +2680,18 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 3,
     backgroundColor: '#E11D48',
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-    borderRadius: 6,
+    paddingHorizontal: 7,
+    paddingVertical: 2.5,
+    borderRadius: 999,
     zIndex: 10,
     borderWidth: 1,
-    borderColor: '#FB7185',
+    borderColor: 'rgba(251, 113, 133, 0.55)',
   },
   saleBadgeText: {
     fontSize: 8.5,
     fontWeight: '900',
     color: '#FFFFFF',
-    letterSpacing: 0.3,
+    letterSpacing: 0.4,
   },
   salePriceLabel: {
     fontSize: 8.5,
@@ -2513,7 +2702,7 @@ const styles = StyleSheet.create({
     marginBottom: 2,
   },
   originalPriceText: {
-    fontSize: 11,
+    fontSize: 10.5,
     fontWeight: '600',
     color: '#94A3B8',
     textDecorationLine: 'line-through',
@@ -2527,10 +2716,10 @@ const styles = StyleSheet.create({
     flexWrap: 'wrap',
   },
   salePriceText: {
-    fontSize: 14,
+    fontSize: 14.5,
     fontWeight: '900',
     color: '#E11D48',
-    marginRight: 2,
+    marginRight: 3,
   },
   savingsPill: {
     backgroundColor: '#ECFDF5',
@@ -2548,18 +2737,19 @@ const styles = StyleSheet.create({
     color: '#059669',
   },
   priceText: {
-    fontSize: 15,
+    fontSize: 14.5,
     fontWeight: '900',
     color: '#0F172A',
+    marginRight: 3,
   },
   priceCurrency: {
-    fontSize: 9.5,
+    fontSize: 8.5,
     fontWeight: '700',
-    color: '#64748B',
+    color: '#94A3B8',
   },
   addBtn: {
-    width: 32,
-    height: 32,
+    width: 34,
+    height: 34,
     borderRadius: 10,
     backgroundColor: '#0166dc',
     alignItems: 'center',
@@ -2569,6 +2759,16 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.25,
     shadowRadius: 3,
     elevation: 2,
+  },
+  addBtnAdded: {
+    backgroundColor: '#0F172A',
+  },
+  addBtnDisabled: {
+    backgroundColor: '#F1F5F9',
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    shadowOpacity: 0,
+    elevation: 0,
   },
   addBtnSuccess: {
     backgroundColor: '#16A34A',
@@ -2854,11 +3054,16 @@ const styles = StyleSheet.create({
     marginTop: 2,
   },
   seeMoreHeaderBtn: {
+    flexShrink: 0,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 2,
-    paddingVertical: 4,
-    paddingHorizontal: 6,
+    gap: 3,
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#0166dc',
+    borderRadius: 999,
+    paddingVertical: 5,
+    paddingHorizontal: 10,
   },
   seeMoreHeaderText: {
     fontSize: 12,
@@ -2989,6 +3194,232 @@ const styles = StyleSheet.create({
     fontSize: 11.5,
     fontWeight: '700',
     color: '#3B82F6',
+  },
+
+  // ── Explore Our Collections (Horizontal Scroll Cards) ───────
+  collectionsSection: {
+    marginTop: 18,
+    marginBottom: 6,
+  },
+  collectionsHeader: {
+    paddingHorizontal: HORIZONTAL_PADDING,
+    marginBottom: 12,
+  },
+  collectionsEyebrowRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    marginBottom: 4,
+  },
+  collectionsEyebrowDot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    backgroundColor: '#0166dc',
+  },
+  collectionsEyebrowText: {
+    fontSize: 10.5,
+    fontWeight: '800',
+    color: '#0166dc',
+    letterSpacing: 1.8,
+    textTransform: 'uppercase',
+  },
+  collectionsTitle: {
+    fontSize: 20,
+    fontWeight: '900',
+    color: '#0F172A',
+    letterSpacing: -0.3,
+    textAlign:"center",
+    textTransform: 'uppercase',
+  },
+  collectionsSubtitle: {
+    fontSize: 11.5,
+    color: '#072249ff',
+    marginTop: 4,
+    lineHeight: 16,
+    textAlign:"center",
+    
+  },
+  collectionsScrollContent: {
+    paddingHorizontal: HORIZONTAL_PADDING,
+    gap: CARD_GAP,
+    paddingBottom: 4,
+  },
+  collectionCard: {
+    width: CARD_WIDTH,
+    borderRadius: 16,
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    padding: 10,
+    justifyContent: 'space-between',
+    overflow: 'hidden',
+    position: 'relative',
+    shadowColor: '#0F172A',
+    shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: 0.07,
+    shadowRadius: 8,
+    elevation: 3,
+  },
+  collectionCardGlow: {
+    position: 'absolute',
+    top: -30,
+    left: -30,
+    width: 100,
+    height: 100,
+    borderRadius: 50,
+    backgroundColor: 'rgba(1, 102, 220, 0.05)',
+  },
+  collectionCardTop: {
+    marginBottom: 10,
+  },
+  collectionCardImageWrap: {
+    width: '100%',
+    height: 82,
+    borderRadius: 10,
+    overflow: 'hidden',
+    backgroundColor: '#F8FAFC',
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    marginBottom: 8,
+  },
+  collectionCardImage: {
+    width: '100%',
+    height: '100%',
+  },
+  collectionCardTitle: {
+    fontSize: 13.5,
+    fontWeight: '900',
+    color: '#0F172A',
+    letterSpacing: -0.2,
+    textTransform: 'uppercase',
+  },
+  collectionCardDesc: {
+    fontSize: 10,
+    color: '#64748B',
+    marginTop: 3,
+    lineHeight: 14,
+  },
+  collectionCtaBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 5,
+    backgroundColor: '#22D3EE',
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+    borderRadius: 8,
+  },
+  collectionCtaText: {
+    fontSize: 9.5,
+    fontWeight: '900',
+    color: '#0F172A',
+    letterSpacing: 0.4,
+    textTransform: 'uppercase',
+  },
+
+  // ── Cannabis On Sale Section (Matches Frontend HomePage Section 3B) ──
+  cannabisSaleSection: {
+    paddingHorizontal: HORIZONTAL_PADDING,
+    marginTop: 18,
+    marginBottom: 10,
+    paddingTop: 14,
+    paddingBottom: 14,
+    backgroundColor: '#F8FAFC',
+    borderTopWidth: 1,
+    borderBottomWidth: 1,
+    borderColor: '#E2E8F0',
+  },
+  cannabisSaleHeader: {
+    marginBottom: 12,
+  },
+  cannabisSalePillsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginBottom: 8,
+  },
+  specialOffersBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 999,
+    backgroundColor: '#FFF1F2',
+    borderWidth: 1,
+    borderColor: '#FECDD3',
+  },
+  specialOffersBadgeText: {
+    fontSize: 10,
+    fontWeight: '800',
+    color: '#BE123C',
+    letterSpacing: 0.6,
+    textTransform: 'uppercase',
+  },
+  cannabisTagBadge: {
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 999,
+    backgroundColor: '#ECFDF5',
+    borderWidth: 1,
+    borderColor: '#A7F3D0',
+  },
+  cannabisTagBadgeText: {
+    fontSize: 10,
+    fontWeight: '800',
+    color: '#065F46',
+    letterSpacing: 0.6,
+    textTransform: 'uppercase',
+  },
+  cannabisSaleTitleRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  cannabisSaleHeading: {
+    fontSize: 22,
+    fontWeight: '900',
+    color: '#0F172A',
+    letterSpacing: -0.4,
+    textTransform: 'uppercase',
+  },
+  cannabisSaleSubRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 10,
+    marginTop: 4,
+  },
+  cannabisSaleSub: {
+    flex: 1,
+    fontSize: 11.5,
+    color: '#64748B',
+    lineHeight: 16,
+  },
+  saleViewAllHeaderBtn: {
+    flexShrink: 0,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#CBD5E1',
+    borderRadius: 10,
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+    shadowColor: '#0F172A',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.04,
+    shadowRadius: 2,
+    elevation: 1,
+  },
+  saleViewAllBtnText: {
+    fontSize: 11.5,
+    fontWeight: '800',
+    color: '#0F172A',
+    letterSpacing: 0.2,
   },
 
   // ── Two Category Showcase Images (1. Cannabis & 2. Nicotine) ──

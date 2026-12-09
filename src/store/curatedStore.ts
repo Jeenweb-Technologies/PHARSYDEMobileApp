@@ -41,7 +41,7 @@ export const useCuratedStore = create<CuratedState>((set, get) => ({
 
     set({ isLoadingNewArrivals: true, errorNewArrivals: null });
     try {
-      const res = await fetch(API_ENDPOINTS.newArrivals, {
+      const res = await fetch(`${API_ENDPOINTS.newArrivals}?limit=12&inStock=true`, {
         headers: { 'Content-Type': 'application/json' },
       });
       if (!res.ok) {
@@ -73,7 +73,7 @@ export const useCuratedStore = create<CuratedState>((set, get) => ({
 
     set({ isLoadingBestSellers: true, errorBestSellers: null });
     try {
-      const res = await fetch(API_ENDPOINTS.bestSellers, {
+      const res = await fetch(`${API_ENDPOINTS.bestSellers}?inStock=true`, {
         headers: { 'Content-Type': 'application/json' },
       });
       if (!res.ok) {
@@ -81,8 +81,42 @@ export const useCuratedStore = create<CuratedState>((set, get) => ({
       }
       const data = await res.json();
       if (data && Array.isArray(data.products)) {
+        const isProductInStock = (p: any) => {
+          if (!p) return false;
+          const rawPrice =
+            p.retail_price !== undefined ? parseFloat(p.retail_price) : parseFloat(p.price || '0');
+          if (isNaN(rawPrice) || rawPrice <= 0) return false;
+          if (p.inStock === false) return false;
+          const stock =
+            p.qty_available !== undefined && p.qty_available !== null
+              ? parseFloat(String(p.qty_available))
+              : null;
+          return stock === null || isNaN(stock) || stock > 0;
+        };
+
+        let items: Product[] = data.products.filter((p: any) => {
+          const hasImg = p.imageUrl && p.imageUrl.trim() !== '' && p.imageUrl !== '[]';
+          return hasImg || isProductInStock(p);
+        });
+
+        if (items.length < 12) {
+          try {
+            const fallbackRes = await fetch(
+              `${API_ENDPOINTS.products}?limit=12&sortBy=modified&sortOrder=DESC&inStock=true`,
+            );
+            const fallback = await fallbackRes.json();
+            if (fallback && Array.isArray(fallback.products)) {
+              const existingIds = new Set(items.map((i: any) => i.pk || i.sku || i.product_name));
+              const extras = fallback.products.filter(
+                (p: any) => !existingIds.has(p.pk || p.sku || p.product_name) && isProductInStock(p),
+              );
+              items = [...items, ...extras].slice(0, 12);
+            }
+          } catch {}
+        }
+
         set({
-          bestSellers: data.products,
+          bestSellers: items.filter(isProductInStock),
           isLoadingBestSellers: false,
         });
       } else {

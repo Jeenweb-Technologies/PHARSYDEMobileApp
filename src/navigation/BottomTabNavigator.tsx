@@ -37,22 +37,25 @@ function TabIcon({
   focused: boolean;
 }) {
   return (
-    <View style={[styles.iconWrapper, focused && styles.iconWrapperActive]}>
-      {imageSource ? (
-        <View style={[styles.tabImageWrapper, focused && styles.tabImageWrapperActive]}>
-          <Image
-            source={imageSource}
-            style={styles.tabImage}
-            resizeMode="cover"
+    <View style={styles.tabItemContainer}>
+      <View style={[styles.activeTopIndicator, focused && styles.activeTopIndicatorVisible]} />
+      <View style={[styles.iconPill, focused && styles.iconPillActive]}>
+        {imageSource ? (
+          <View style={[styles.tabImageWrapper, focused && styles.tabImageWrapperActive]}>
+            <Image
+              source={imageSource}
+              style={styles.tabImage}
+              resizeMode="cover"
+            />
+          </View>
+        ) : Icon ? (
+          <Icon
+            size={24}
+            color={focused ? ACTIVE_COLOR : MUTED}
+            strokeWidth={focused ? 2.4 : 1.9}
           />
-        </View>
-      ) : Icon ? (
-        <Icon
-          size={20}
-          color={focused ? ACTIVE_COLOR : MUTED}
-          strokeWidth={focused ? 2.4 : 1.8}
-        />
-      ) : null}
+        ) : null}
+      </View>
       <Text style={[styles.label, focused && styles.labelActive]} numberOfLines={1}>
         {label}
       </Text>
@@ -72,8 +75,7 @@ const BottomTabNavigator = () => {
         tabBarStyle: [
           styles.tabBar,
           {
-            height: Platform.OS === 'ios' ? 88 : 62 + bottomInset,
-            paddingBottom: bottomInset,
+            bottom: bottomInset,
           },
         ],
         tabBarShowLabel: false,
@@ -119,9 +121,8 @@ const BottomTabNavigator = () => {
         name="Deals"
         component={DealsScreen}
         options={{
-          tabBarIcon: ({ focused }) => (
-            <TabIcon Icon={Sparkles} label="Deals" focused={focused} />
-          ),
+          tabBarItemStyle: { display: 'none' },
+          tabBarButton: () => null,
         }}
       />
       <Tab.Screen
@@ -158,34 +159,53 @@ const BottomTabNavigator = () => {
 
 const styles = StyleSheet.create({
   tabBar: {
+    position: 'absolute',
+    left: 14,
+    right: 14,
+    height: 68,
     backgroundColor: CARD_BG,
-    borderTopWidth: 1,
-    borderTopColor: '#E2E8F0',
-    elevation: 10,
-    borderTopLeftRadius: 20,
-    borderTopRightRadius: 20,
-    paddingTop: 6,
+    borderWidth: 1,
+    borderColor: '#CBD5E1',
+    borderRadius: 26,
+    elevation: 16,
+    overflow: 'hidden',
+    paddingTop: 4,
+    paddingBottom: 6,
+    paddingHorizontal: 8,
     shadowColor: '#0F172A',
-    shadowOffset: { width: 0, height: -3 },
-    shadowOpacity: 0.08,
-    shadowRadius: 10,
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.14,
+    shadowRadius: 16,
   },
-  iconWrapper: {
+  tabItemContainer: {
     alignItems: 'center',
     justifyContent: 'center',
-    paddingVertical: 3,
-    paddingHorizontal: 2,
-    borderRadius: 12,
-    minWidth: 46,
-    maxWidth: 58,
+    minWidth: 66,
   },
-  iconWrapperActive: {
-    backgroundColor: 'rgba(59, 130, 246, 0.18)',
+  activeTopIndicator: {
+    width: 20,
+    height: 3,
+    borderRadius: 999,
+    backgroundColor: 'transparent',
+    marginBottom: 4,
+  },
+  activeTopIndicatorVisible: {
+    backgroundColor: ACTIVE_COLOR,
+  },
+  iconPill: {
+    paddingHorizontal: 14,
+    paddingVertical: 4,
+    borderRadius: 999,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  iconPillActive: {
+    backgroundColor: 'transparent',
   },
   tabImageWrapper: {
-    width: 22,
-    height: 22,
-    borderRadius: 11,
+    width: 25,
+    height: 25,
+    borderRadius: 12.5,
     overflow: 'hidden',
     backgroundColor: '#F1F5F9',
     borderWidth: 1.4,
@@ -202,7 +222,7 @@ const styles = StyleSheet.create({
     height: '100%',
   },
   label: {
-    fontSize: 9,
+    fontSize: 9.5,
     color: MUTED,
     fontWeight: '600',
     marginTop: 2,

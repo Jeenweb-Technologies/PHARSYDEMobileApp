@@ -64,6 +64,10 @@ import {
   UploadCloud,
   Image as ImageIcon,
   FileText,
+  Tag,
+  Plus,
+  Minus,
+  Trash2,
 } from 'lucide-react-native';
 import { pick, types, isErrorWithCode, errorCodes } from '@react-native-documents/picker';
 
@@ -71,7 +75,7 @@ import { useCheckoutStore } from '../store/checkoutStore';
 import { useCartStore, FREE_SHIPPING_THRESHOLD, STANDARD_DELIVERY_FEE } from '../store/cartStore';
 import { calculateCartTaxes } from '../utils/taxCalculator';
 import { useProfileStore } from '../store/profileStore';
-import { API_ENDPOINTS } from '../config/api';
+import { API_ENDPOINTS, BASE_URL, resolveImageUrl } from '../config/api';
 import { navigate } from '../navigation/navigationRef';
 import EmailVerificationModal from './EmailVerificationModal';
 import { sendOtpApi } from '../utils/otpService';
@@ -120,7 +124,8 @@ export default function CheckoutModal() {
     resetCheckout,
   } = useCheckoutStore();
 
-  const { items, totalPrice, promoDiscount, clearCart, openCart } = useCartStore();
+  const { items, totalPrice, promoDiscount, clearCart, openCart, updateQuantity, removeFromCart } =
+    useCartStore();
   const { user: customerUser, isLoggedIn: isCustomerLoggedIn, openProfile } = useProfileStore();
 
   // Test Card Form State for Stage 2 (Moneris Sandbox)
@@ -129,6 +134,15 @@ export default function CheckoutModal() {
   const [cardExpiry, setCardExpiry] = useState('12/28');
   const [cardCvv, setCardCvv] = useState('123');
   const [redeemRewards, setRedeemRewards] = useState(false);
+  const [couponCodeInput, setCouponCodeInput] = useState('');
+  const [appliedCoupon, setAppliedCoupon] = useState<{
+    valid: boolean;
+    coupon?: { code: string; title?: string };
+    totalDiscount?: number;
+    message?: string;
+  } | null>(null);
+  const [couponLoading, setCouponLoading] = useState(false);
+  const [couponError, setCouponError] = useState('');
 
   // Existing Account Detection (Matches Web CheckoutPage.jsx)
   const [existingAccountEmail, setExistingAccountEmail] = useState<string | null>(null);
@@ -343,7 +357,53 @@ export default function CheckoutModal() {
       : availablePoints * pointRate;
   const maxRedeemablePoints = Math.min(availablePoints, Math.floor(cartSubtotal / pointRate));
   const rewardDiscount = redeemRewards ? Math.round(maxRedeemablePoints * pointRate * 100) / 100 : 0.0;
-  const totalDiscount = rewardDiscount + promoDiscount;
+  const couponDiscount = appliedCoupon ? Number(appliedCoupon.totalDiscount || 0) : 0.0;
+  const totalDiscount = Math.round((rewardDiscount + promoDiscount + couponDiscount) * 100) / 100;
+
+  const handleApplyCoupon = async () => {
+    const cleanCode = couponCodeInput.trim().toUpperCase();
+    if (!cleanCode) {
+      setCouponError('Please enter a coupon code.');
+      return;
+    }
+    setCouponLoading(true);
+    setCouponError('');
+    try {
+      const res = await fetch(`${BASE_URL}/api/orders/validate-coupon`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          code: cleanCode,
+          items: cartList.map(i => ({
+            product: i.product,
+            quantity: i.quantity,
+            variant: { id: i.product.pk, price: parseFloat(i.product.retail_price || '0') },
+          })),
+          subtotal: cartSubtotal,
+          email: formData.email,
+          phone: formData.phone,
+        }),
+      });
+      const data = await res.json();
+      if (res.ok && data?.valid) {
+        setAppliedCoupon(data);
+        setCouponError('');
+      } else {
+        setCouponError(data?.message || 'Invalid coupon code.');
+      }
+    } catch (err: any) {
+      setCouponError(err?.message || 'Failed to apply coupon.');
+      setAppliedCoupon(null);
+    } finally {
+      setCouponLoading(false);
+    }
+  };
+
+  const handleRemoveCoupon = () => {
+    setAppliedCoupon(null);
+    setCouponError('');
+    setCouponCodeInput('');
+  };
   const taxSummary = useMemo(() => {
     return calculateCartTaxes(cartList, {
       discount: totalDiscount,
@@ -361,6 +421,13 @@ export default function CheckoutModal() {
       if (full) setCardHolder(full);
     }
   }, [formData.firstName, formData.lastName]);
+
+  // Auto-close checkout modal when cart becomes empty during checkout form
+  useEffect(() => {
+    if (isOpen && stage === 'checkout' && cartList.length === 0) {
+      closeCheckout();
+    }
+  }, [isOpen, stage, cartList.length, closeCheckout]);
 
   if (!isOpen) return null;
 
@@ -423,6 +490,7 @@ export default function CheckoutModal() {
       {
         redeem_rewards: redeemRewards,
         redeemed_points: redeemRewards ? maxRedeemablePoints : 0,
+        coupon_code: appliedCoupon?.coupon?.code || null,
       },
       guestVerificationToken,
     );
@@ -1147,18 +1215,57 @@ export default function CheckoutModal() {
               <View style={styles.sectionCard}>
                 <Text style={styles.sectionTitle}>ORDER SUMMARY</Text>
 
-                {/* Items preview list */}
+                {/* Items preview list with product image & quantity controls */}
                 <View style={styles.orderItemsList}>
                   {cartList.map(item => {
                     const price = parseFloat(item.product.retail_price || '0');
+                    const imgUri = resolveImageUrl(item.product.imageUrl);
                     return (
                       <View key={item.product.pk} style={styles.orderItemRow}>
-                        <Text style={styles.orderItemName} numberOfLines={1}>
-                          {item.quantity}x {item.product.product_name}
-                        </Text>
-                        <Text style={styles.orderItemPrice}>
-                          ${(price * item.quantity).toFixed(2)} CAD
-                        </Text>
+                        {imgUri ? (
+                          <Image
+                            source={{ uri: imgUri }}
+                            style={styles.orderItemThumb}
+                            resizeMode="cover"
+                          />
+                        ) : (
+                          <View style={styles.orderItemThumbPlaceholder}>
+                            <Package size={18} color="#94A3B8" />
+                          </View>
+                        )}
+                        <View style={styles.orderItemInfo}>
+                          <View style={styles.orderItemTopRow}>
+                            <Text style={styles.orderItemName} numberOfLines={2}>
+                              {item.product.product_name}
+                            </Text>
+                            <TouchableOpacity
+                              onPress={() => removeFromCart(item.product.pk)}
+                              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                              activeOpacity={0.7}>
+                              <Trash2 size={14} color="#94A3B8" />
+                            </TouchableOpacity>
+                          </View>
+                          <View style={styles.orderItemBottomRow}>
+                            <View style={styles.qtyStepper}>
+                              <TouchableOpacity
+                                style={styles.qtyStepBtn}
+                                onPress={() => updateQuantity(item.product.pk, item.quantity - 1)}
+                                activeOpacity={0.7}>
+                                <Minus size={12} color="#334155" strokeWidth={2.5} />
+                              </TouchableOpacity>
+                              <Text style={styles.qtyStepValue}>{item.quantity}</Text>
+                              <TouchableOpacity
+                                style={styles.qtyStepBtn}
+                                onPress={() => updateQuantity(item.product.pk, item.quantity + 1)}
+                                activeOpacity={0.7}>
+                                <Plus size={12} color="#334155" strokeWidth={2.5} />
+                              </TouchableOpacity>
+                            </View>
+                            <Text style={styles.orderItemPrice}>
+                              ${(price * item.quantity).toFixed(2)} CAD
+                            </Text>
+                          </View>
+                        </View>
                       </View>
                     );
                   })}
@@ -1251,6 +1358,81 @@ export default function CheckoutModal() {
                   )}
                 </View>
 
+                {/* Coupon Code Card (Matches Web CheckoutPage.jsx) */}
+                <View style={styles.couponCard}>
+                  <View style={styles.couponHeaderRow}>
+                    <View style={styles.couponIconBadge}>
+                      <Tag size={15} color="#064e3b" strokeWidth={2.2} />
+                    </View>
+                    <View style={{ flex: 1 }}>
+                      <Text style={styles.couponTitle}>Have a Coupon Code?</Text>
+                      <Text style={styles.couponSubtitle}>
+                        Apply discount code for Cannabis, Nicotine, or Accessories
+                      </Text>
+                    </View>
+                  </View>
+
+                  {appliedCoupon ? (
+                    <View style={styles.appliedCouponBox}>
+                      <View style={styles.appliedCouponLeft}>
+                        <View style={styles.appliedCouponPill}>
+                          <Text style={styles.appliedCouponCode}>
+                            {appliedCoupon.coupon?.code}
+                          </Text>
+                        </View>
+                        <View>
+                          <Text style={styles.appliedCouponSaved}>
+                            -${couponDiscount.toFixed(2)} CAD saved
+                          </Text>
+                          {appliedCoupon.coupon?.title ? (
+                            <Text style={styles.appliedCouponSub}>
+                              {appliedCoupon.coupon.title}
+                            </Text>
+                          ) : null}
+                        </View>
+                      </View>
+                      <TouchableOpacity onPress={handleRemoveCoupon} activeOpacity={0.7}>
+                        <Text style={styles.removeCouponText}>Remove</Text>
+                      </TouchableOpacity>
+                    </View>
+                  ) : (
+                    <View style={styles.couponInputGroup}>
+                      <View style={styles.couponInputRow}>
+                        <TextInput
+                          style={styles.couponInput}
+                          value={couponCodeInput}
+                          onChangeText={val => {
+                            setCouponCodeInput(val.toUpperCase());
+                            if (couponError) setCouponError('');
+                          }}
+                          placeholder="ENTER COUPON CODE"
+                          placeholderTextColor="#94A3B8"
+                          autoCapitalize="characters"
+                          returnKeyType="done"
+                          onSubmitEditing={handleApplyCoupon}
+                        />
+                        <TouchableOpacity
+                          style={[
+                            styles.applyCouponBtn,
+                            (couponLoading || !couponCodeInput.trim()) && styles.applyCouponBtnDisabled,
+                          ]}
+                          onPress={handleApplyCoupon}
+                          disabled={couponLoading || !couponCodeInput.trim()}
+                          activeOpacity={0.8}>
+                          {couponLoading ? (
+                            <ActivityIndicator size="small" color="#FFFFFF" />
+                          ) : (
+                            <Text style={styles.applyCouponBtnText}>Apply</Text>
+                          )}
+                        </TouchableOpacity>
+                      </View>
+                      {couponError ? (
+                        <Text style={styles.couponErrorText}>{couponError}</Text>
+                      ) : null}
+                    </View>
+                  )}
+                </View>
+
                 <View style={styles.divider} />
 
                 {/* Totals */}
@@ -1263,6 +1445,15 @@ export default function CheckoutModal() {
                   <View style={styles.summaryRow}>
                     <Text style={styles.discountLabel}>Promo Discount (10%)</Text>
                     <Text style={styles.discountValue}>-${promoDiscount.toFixed(2)} CAD</Text>
+                  </View>
+                ) : null}
+
+                {couponDiscount > 0 ? (
+                  <View style={styles.summaryRow}>
+                    <Text style={styles.discountLabel}>
+                      Coupon ({appliedCoupon?.coupon?.code})
+                    </Text>
+                    <Text style={styles.discountValue}>-${couponDiscount.toFixed(2)} CAD</Text>
                   </View>
                 ) : null}
 
@@ -2532,24 +2723,200 @@ const styles = StyleSheet.create({
     color: TEXT,
   },
   orderItemsList: {
-    gap: 6,
+    gap: 10,
   },
   orderItemRow: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
     alignItems: 'center',
+    gap: 10,
+    padding: 8,
+    borderRadius: 12,
+    backgroundColor: '#F8FAFC',
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+  },
+  orderItemThumb: {
+    width: 46,
+    height: 46,
+    borderRadius: 9,
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+  },
+  orderItemThumbPlaceholder: {
+    width: 46,
+    height: 46,
+    borderRadius: 9,
+    backgroundColor: '#F1F5F9',
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+  },
+  orderItemInfo: {
+    flex: 1,
+    gap: 6,
+  },
+  orderItemTopRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    justifyContent: 'space-between',
+    gap: 8,
   },
   orderItemName: {
     flex: 1,
     fontSize: 12,
     color: TEXT,
-    fontWeight: '600',
-    marginRight: 8,
+    fontWeight: '700',
+  },
+  orderItemBottomRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  qtyStepper: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#FFFFFF',
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+  },
+  qtyStepBtn: {
+    width: 26,
+    height: 26,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  qtyStepValue: {
+    minWidth: 24,
+    textAlign: 'center',
+    fontSize: 12,
+    fontWeight: '800',
+    color: TEXT,
   },
   orderItemPrice: {
     fontSize: 12,
+    fontWeight: '800',
+    color: TEXT,
+  },
+  couponCard: {
+    backgroundColor: '#F8FAFC',
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    padding: 12,
+    gap: 10,
+  },
+  couponHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  couponIconBadge: {
+    width: 30,
+    height: 30,
+    borderRadius: 8,
+    backgroundColor: '#D1FAE5',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  couponTitle: {
+    fontSize: 12.5,
+    fontWeight: '800',
+    color: TEXT,
+  },
+  couponSubtitle: {
+    fontSize: 10.5,
+    color: MUTED,
+    marginTop: 1,
+  },
+  couponInputGroup: {
+    gap: 6,
+  },
+  couponInputRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  couponInput: {
+    flex: 1,
+    height: 40,
+    backgroundColor: '#FFFFFF',
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: '#CBD5E1',
+    paddingHorizontal: 12,
+    fontSize: 12,
     fontWeight: '700',
     color: TEXT,
+    letterSpacing: 0.6,
+  },
+  applyCouponBtn: {
+    height: 40,
+    paddingHorizontal: 16,
+    borderRadius: 10,
+    backgroundColor: '#064e3b',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  applyCouponBtnDisabled: {
+    opacity: 0.45,
+  },
+  applyCouponBtnText: {
+    color: '#FFFFFF',
+    fontSize: 12,
+    fontWeight: '800',
+  },
+  couponErrorText: {
+    fontSize: 11,
+    fontWeight: '600',
+    color: '#E11D48',
+  },
+  appliedCouponBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    backgroundColor: '#ECFDF5',
+    borderWidth: 1,
+    borderColor: '#A7F3D0',
+    borderRadius: 10,
+    padding: 10,
+  },
+  appliedCouponLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    flex: 1,
+  },
+  appliedCouponPill: {
+    backgroundColor: '#D1FAE5',
+    borderWidth: 1,
+    borderColor: '#6EE7B7',
+    borderRadius: 7,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+  },
+  appliedCouponCode: {
+    fontSize: 11,
+    fontWeight: '900',
+    color: '#064e3b',
+    letterSpacing: 0.5,
+  },
+  appliedCouponSaved: {
+    fontSize: 11.5,
+    fontWeight: '800',
+    color: '#065F46',
+  },
+  appliedCouponSub: {
+    fontSize: 10,
+    color: '#047857',
+  },
+  removeCouponText: {
+    fontSize: 11.5,
+    fontWeight: '700',
+    color: '#E11D48',
+    textDecorationLine: 'underline',
   },
   divider: {
     height: 1,

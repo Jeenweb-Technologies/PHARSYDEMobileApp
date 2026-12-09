@@ -5,13 +5,10 @@
 
 import { Platform } from "react-native";
 
-// For wireless devices or physical phones on the same Wi-Fi, use your Mac's local IP (192.168.1.14)
-// For wired Android emulator, you can use http://10.0.2.2:5001
-// For live production server, you can use https://pharsyde.jeenhost.in
+
 // export const BASE_URL = 'http://192.168.1.14:5001';
-export const BASE_URL = Platform.OS === 'android' ? 'http://10.0.2.2:5001' : 'http://localhost:5001';
-// export const BASE_URL = "https://pharsyde.jeenhost.in";
-//export const BASE_URL = "https://pharsyde.ca";
+//export const BASE_URL = Platform.OS === 'android' ? 'http://10.0.2.2:5001' : 'http://localhost:5001';
+export const BASE_URL = "https://pharsyde.ca";
 
 /**
  * Mobile Application Current Version
@@ -30,6 +27,7 @@ export const API_ENDPOINTS = {
   health: `${BASE_URL}/api/health`,
   products: `${BASE_URL}/api/products`,
   deals: `${BASE_URL}/api/products/deals`,
+  saleProducts: `${BASE_URL}/api/products/sale-products`,
   categories: `${BASE_URL}/api/products/meta/categories`,
   brands: `${BASE_URL}/api/products/meta/brands`,
   login: `${BASE_URL}/api/auth/login`,
@@ -42,6 +40,7 @@ export const API_ENDPOINTS = {
   paymentsFinalize: `${BASE_URL}/api/payments/moneris/finalize`,
   paymentsCancel: `${BASE_URL}/api/payments/moneris/cancel`,
   orders: `${BASE_URL}/api/orders`,
+  banners: `${BASE_URL}/api/banners`,
   newArrivals: `${BASE_URL}/api/products/new-arrivals`,
   bestSellers: `${BASE_URL}/api/products/best-sellers`,
   homeSections: `${BASE_URL}/api/products/home-sections`,
@@ -60,7 +59,18 @@ export const resolveImageUrl = (url?: string | null): string | null => {
   if (!url || typeof url !== 'string') return null;
   const trimmed = url.trim();
   if (!trimmed) return null;
+  if (trimmed.startsWith('data:') || trimmed.startsWith('blob:')) {
+    return trimmed;
+  }
   if (trimmed.startsWith('http://') || trimmed.startsWith('https://')) {
+    if (trimmed.includes('://localhost:') || trimmed.includes('://127.0.0.1:')) {
+      try {
+        const parsed = new URL(trimmed);
+        return `${BASE_URL}${parsed.pathname}${parsed.search}`;
+      } catch {
+        return trimmed;
+      }
+    }
     return trimmed;
   }
   if (trimmed.startsWith('/')) {

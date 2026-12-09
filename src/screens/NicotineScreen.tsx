@@ -51,10 +51,52 @@ export const NICOTINE_CATEGORIES: CatalogCategoryItem[] = [
     backendName: 'vaping accessories',
     icon: Layers,
   },
+  {
+    id: 'nicotine-hardware',
+    name: 'Nicotine Hardware',
+    backendName: 'Nicotine Hardware',
+    icon: Zap,
+  },
+  {
+    id: 'closed-pod-systems',
+    name: 'Closed Pod Systems',
+    backendName: 'Closed Pod Systems',
+    icon: Layers,
+  },
+  {
+    id: 'closed-pods',
+    name: 'Closed Pods',
+    backendName: 'Closed Pods',
+    icon: Layers,
+  },
+  {
+    id: 'e-juice',
+    name: 'E-Juice',
+    backendName: 'E-Juice',
+    icon: Droplets,
+  },
+  {
+    id: 'nicotine',
+    name: 'Nicotine',
+    backendName: 'Nicotine',
+    icon: Flame,
+  },
+  {
+    id: 'nicotine-pouches',
+    name: 'Nicotine Pouches',
+    backendName: 'Nicotine Pouches',
+    icon: Package,
+  },
+  {
+    id: 'snus',
+    name: 'Snus',
+    backendName: 'Snus',
+    icon: Package,
+  },
 ];
 
 const ALL_NICOTINE_QUERY =
-  'Disposable Vapes,Nicotine Closed Pods,Nicotine E-Juice,NICOTINE POUCHES / SNUS,Nicotine Vapes,vapes & e-juices,vaping accessories';
+  'Disposable Vapes,Nicotine Closed Pods,Nicotine E-Juice,NICOTINE POUCHES / SNUS,Nicotine Vapes,vapes & e-juices,vaping accessories,Nicotine Hardware,Closed Pod Systems,Closed Pods,E-Juice,Nicotine,Nicotine Pouches,Snus';
 
 export default function NicotineScreen() {
   return (
@@ -67,6 +109,7 @@ export default function NicotineScreen() {
       allCategoryBackendQuery={ALL_NICOTINE_QUERY}
       allCategoryLabel="All Nicotine"
       accentColor="#0284C7"
+      bannerPlacement="nicotine"
     />
   );
 }

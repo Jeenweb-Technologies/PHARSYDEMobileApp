@@ -30,8 +30,8 @@ import {
   Animated,
   RefreshControl,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
-import { useNavigation, useFocusEffect } from '@react-navigation/native';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useNavigation, useRoute, useFocusEffect } from '@react-navigation/native';
 import {
   ArrowLeft,
   Search,
@@ -48,6 +48,7 @@ import { Product } from '../store/productStore';
 import { useCartStore } from '../store/cartStore';
 import { useProductDetailStore } from '../store/productDetailStore';
 import { getProductWeightDisplay } from '../utils/cannabisLimit';
+import ScreenHeader from '../components/ScreenHeader';
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
 const HORIZONTAL_PADDING = 12;
@@ -104,6 +105,10 @@ const DealsSkeleton = ({ pulseAnim }: { pulseAnim: Animated.Value }) => (
 
 export default function DealsScreen() {
   const navigation = useNavigation<any>();
+  const route = useRoute<any>();
+  const insets = useSafeAreaInsets();
+  const headerTitle = route?.params?.title || 'Deals';
+  const customProducts: Product[] | undefined = route?.params?.customProducts;
 
   // ── State ────────────────────────────────────────────────────────
   const [deals, setDeals] = useState<Product[]>([]);
@@ -170,6 +175,14 @@ export default function DealsScreen() {
   // ── Fetch Deals from Backend ─────────────────────────────────────
   // Uses same endpoint and query params as web frontend (/products?onSale=true&inStock=true&hasImageOrInStock=true&sortBy=modified&sortOrder=DESC)
   const fetchDeals = useCallback(async (isRefresh = false) => {
+    if (Array.isArray(customProducts)) {
+      setDeals(customProducts);
+      setTotalDealsCount(customProducts.length);
+      setIsLoading(false);
+      setIsRefreshing(false);
+      return;
+    }
+
     if (isRefresh) {
       setIsRefreshing(true);
     } else {
@@ -672,90 +685,17 @@ export default function DealsScreen() {
           )}
         </TouchableOpacity>
       </View>
-
-      {/* ── 3. Sort Bar & Quick Toggles ── */}
-      <View style={styles.sortBarRow}>
-        <Text style={styles.sortBarLabel}>Sort:</Text>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.sortPillsScroll}>
-          {SORT_OPTIONS.map(opt => {
-            const isSelected = sortBy === opt.id;
-            return (
-              <TouchableOpacity
-                key={opt.id}
-                style={[styles.sortPill, isSelected && styles.sortPillSelected]}
-                onPress={() => setSortBy(opt.id)}>
-                <Text style={[styles.sortPillText, isSelected && styles.sortPillTextSelected]}>
-                  {opt.label}
-                </Text>
-              </TouchableOpacity>
-            );
-          })}
-        </ScrollView>
-      </View>
-
-      {/* ── 4. Dynamic Category Pills ── */}
-      <View style={styles.categoryPillsWrap}>
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={styles.categoryPillsScroll}>
-          {dynamicCategories.map(cat => {
-            const isSelected = selectedCategory === cat.id;
-            return (
-              <TouchableOpacity
-                key={cat.id}
-                style={[styles.categoryPill, isSelected && styles.categoryPillSelected]}
-                onPress={() => setSelectedCategory(cat.id)}
-                activeOpacity={0.75}>
-                <Text style={[styles.categoryPillText, isSelected && styles.categoryPillTextSelected]}>
-                  {cat.name}
-                </Text>
-                <View style={[styles.categoryCountBadge, isSelected && styles.categoryCountBadgeSelected]}>
-                  <Text style={[styles.categoryCountText, isSelected && styles.categoryCountTextSelected]}>
-                    {cat.count}
-                  </Text>
-                </View>
-              </TouchableOpacity>
-            );
-          })}
-        </ScrollView>
-      </View>
     </View>
   );
 
   return (
-    <SafeAreaView style={styles.safeArea} edges={['top', 'left', 'right']}>
-      {/* ── Top Bar ── */}
-      <View style={styles.header}>
-        <TouchableOpacity
-          style={styles.headerIconButton}
-          onPress={() => navigation.navigate('Home')}
-          activeOpacity={0.7}
-          hitSlop={{ top: 14, bottom: 14, left: 14, right: 14 }}>
-          <ArrowLeft size={22} color="#0F172A" strokeWidth={2.4} />
-        </TouchableOpacity>
-
-        <View style={styles.headerCenter}>
-          <Text style={styles.headerTitle} numberOfLines={1}>
-            Deals
-          </Text>
-        </View>
-
-        <TouchableOpacity
-          style={styles.headerIconButton}
-          onPress={openCart}
-          activeOpacity={0.7}
-          hitSlop={{ top: 14, bottom: 14, left: 14, right: 14 }}>
-          <ShoppingCart size={22} color="#0F172A" strokeWidth={2.2} />
-          {cartItemCount > 0 && (
-            <View style={styles.cartBadge}>
-              <Text style={styles.cartBadgeText}>
-                {cartItemCount > 99 ? '99+' : cartItemCount}
-              </Text>
-            </View>
-          )}
-        </TouchableOpacity>
-      </View>
+    <SafeAreaView style={styles.safeArea} edges={['left', 'right']}>
+      <ScreenHeader
+        title={headerTitle}
+        onBackPress={() => navigation.navigate('Home')}
+        onRightPress={openCart}
+        cartCount={cartItemCount}
+      />
 
       {/* ── Products List ── */}
       {isLoading ? (
@@ -964,13 +904,15 @@ export default function DealsScreen() {
             </ScrollView>
 
             {/* Modal Bottom Button */}
-            <View style={styles.modalBottomRow}>
+            <View
+              style={[
+                styles.modalBottomRow,
+                { paddingBottom: Math.max(insets.bottom, 20) + 8 },
+              ]}>
               <TouchableOpacity
                 style={styles.modalApplyBtn}
                 onPress={() => setIsFilterModalOpen(false)}>
-                <Text style={styles.modalApplyBtnText}>
-                  Show {filteredDeals.length} Deals
-                </Text>
+                <Text style={styles.modalApplyBtnText}>Apply</Text>
               </TouchableOpacity>
             </View>
           </View>

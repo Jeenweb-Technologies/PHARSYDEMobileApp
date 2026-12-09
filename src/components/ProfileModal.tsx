@@ -38,8 +38,9 @@ import { useProfileStore } from '../store/profileStore';
 import { navigate } from '../navigation/navigationRef';
 import EmailVerificationModal from './EmailVerificationModal';
 import { sendOtpApi } from '../utils/otpService';
+import ScreenHeader from './ScreenHeader';
 
-const BG = '#F8FAFC';
+const BG = '#FFFFFF';
 const CARD_BG = '#FFFFFF';
 const TEXT = '#0F172A';
 const MUTED = '#64748B';
@@ -328,37 +329,19 @@ const ProfileModal = () => {
       visible={isOpen}
       animationType="slide"
       onRequestClose={closeProfile}>
-      <SafeAreaView style={styles.safeArea} edges={['top', 'bottom']}>
-        <StatusBar barStyle="dark-content" />
-
-        {/* ── Top Header Bar ───────────────────────────────────────── */}
-        <View style={styles.header}>
-          <TouchableOpacity
-            style={styles.backButton}
-            onPress={closeProfile}
-            activeOpacity={0.7}
-            hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}>
-            <ArrowLeft size={20} color={TEXT} strokeWidth={2.2} />
-          </TouchableOpacity>
-
-          <View style={styles.headerCenter}>
-            <View style={styles.headerBadgeRow}>
-
-              <Text style={styles.headerTitle} numberOfLines={1}>
-                {isLoggedIn
-                  ? 'CUSTOMER PROFILE'
-                  : authTab === 'login'
-                  ? 'CUSTOMER SIGN IN'
-                  : 'CREATE CUSTOMER ACCOUNT'}
-              </Text>
-            </View>
-            <Text style={styles.headerSubtitle}>
-              {isLoggedIn ? 'Verified 19+ Manitoba Member' : 'Pharsyde Member Portal'}
-            </Text>
-          </View>
-
-          <View style={styles.headerSpacer} />
-        </View>
+      <SafeAreaView style={styles.safeArea} edges={['bottom']}>
+        <ScreenHeader
+          title={
+            isLoggedIn
+              ? 'Customer Profile'
+              : authTab === 'login'
+              ? 'Customer Sign In'
+              : 'Create Account'
+          }
+          onBackPress={closeProfile}
+          showCart={false}
+          contentBackgroundColor="#FFFFFF"
+        />
 
         <KeyboardAvoidingView
           style={styles.flexOne}
@@ -421,17 +404,6 @@ const ProfileModal = () => {
                 {/* ── Tab 1: Customer Sign In Form ─────────────────────── */}
                 {authTab === 'login' ? (
                   <View style={styles.formCard}>
-                    {/* Demo Account Quick Fill Helper */}
-                    <TouchableOpacity
-                      style={styles.quickFillBanner}
-                      activeOpacity={0.7}
-                      onPress={handleQuickFillDemo}>
-                      <Sparkles size={14} color={ACCENT_GREEN} />
-                      <Text style={styles.quickFillText}>
-                        Tap to autofill demo account ({'customer@pharsyde.ca'})
-                      </Text>
-                    </TouchableOpacity>
-
                     {/* Email Input */}
                     <View style={styles.inputGroup}>
                       <Text style={styles.inputLabel}>Email Address</Text>
@@ -1184,26 +1156,27 @@ const styles = StyleSheet.create({
   },
   tabSwitcher: {
     flexDirection: 'row',
-    backgroundColor: '#F1F5F9',
+    backgroundColor: '#FFFFFF',
     borderRadius: 14,
-    padding: 4,
+    padding: 0,
     marginBottom: 16,
     borderWidth: 1,
     borderColor: '#E2E8F0',
+    overflow: 'hidden',
   },
   tabButton: {
     flex: 1,
-    paddingVertical: 10,
+    paddingVertical: 12,
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: 10,
+    borderRadius: 12,
   },
   tabButtonActive: {
-    backgroundColor: '#FFFFFF',
-    shadowColor: '#0F172A',
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.08,
-    shadowRadius: 3,
+    backgroundColor: '#0166dc',
+    shadowColor: '#0166dc',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.25,
+    shadowRadius: 4,
     elevation: 2,
   },
   tabButtonText: {
@@ -1212,7 +1185,7 @@ const styles = StyleSheet.create({
     color: MUTED,
   },
   tabButtonTextActive: {
-    color: TEXT,
+    color: '#FFFFFF',
     fontWeight: '800',
   },
 

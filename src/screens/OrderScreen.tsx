@@ -39,6 +39,7 @@ import {
 
 import { useCheckoutStore, ConfirmedOrder } from '../store/checkoutStore';
 import { useProfileStore } from '../store/profileStore';
+import ScreenHeader from '../components/ScreenHeader';
 
 const BG = '#F8FAFC';
 const CARD_BG = '#FFFFFF';
@@ -91,29 +92,16 @@ const OrderScreen: React.FC<OrderScreenProps> = ({ navigation }) => {
   });
 
   return (
-    <SafeAreaView style={styles.safeArea} edges={['top']}>
-      <StatusBar barStyle="dark-content" />
-
-      {/* ── Top Header ──────────────────────────────────────────── */}
-      <View style={styles.header}>
-        <View style={styles.headerLeft}>
-          <Text style={styles.headerTitle} numberOfLines={1}>
-            My Order
-          </Text>
-        </View>
-
-        {isLoggedIn && (
-          <View style={styles.headerRightActions}>
-            <TouchableOpacity
-              style={styles.signOutBtn}
-              onPress={() => logout()}
-              activeOpacity={0.7}>
-              <LogOut size={12} color="#DC2626" />
-              <Text style={styles.signOutBtnText}>Sign Out</Text>
-            </TouchableOpacity>
-          </View>
-        )}
-      </View>
+    <SafeAreaView style={styles.safeArea} edges={['left', 'right']}>
+      <ScreenHeader
+        title="My Order"
+        onBackPress={() => navigation.navigate('Home')}
+        showCart={false}
+        rightIcon={
+          isLoggedIn ? <LogOut size={18} color="#FFFFFF" strokeWidth={2.2} /> : undefined
+        }
+        onRightPress={isLoggedIn ? () => logout() : undefined}
+      />
 
       {/* ── Welcome User Bar (After Header Completed, If Logged In) ── */}
       {isLoggedIn && (

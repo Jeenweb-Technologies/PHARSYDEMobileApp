@@ -110,7 +110,7 @@ export const CANNABIS_CATEGORIES: CatalogCategoryItem[] = [
 ];
 
 const ALL_CANNABIS_QUERY =
-  'CANNABIS PLANT SEEDS,CARTRIDGE 510,Dried Flower,Edibles-Beverages Dried,Edibles-Beverages Liquid,Edibles-Candy/Chocolate/Confec,Extracts Ingested,Extracts Inhaled,FORTIFIED PRE-ROLLED,KIEF,MILLED/BLENDED,NONE,Accessories,PRE-ROLLED,THC POUCHES,Topical Products,Vape';
+  'CANNABIS PLANT SEEDS,CARTRIDGE 510,Dried Flower,Edibles-Beverages Dried,Edibles-Beverages Liquid,Edibles-Candy/Chocolate/Confec,Extracts Ingested,Extracts Inhaled,FORTIFIED PRE-ROLLED,KIEF,MILLED/BLENDED,PRE-ROLLED,THC POUCHES,Topical Products,Vape';
 
 export default function CannabisScreen() {
   return (
@@ -124,6 +124,7 @@ export default function CannabisScreen() {
       allCategoryLabel="All Cannabis"
       accentColor="#0166dc"
       showCannabisLimitBar={true}
+      bannerPlacement="cannabis"
     />
   );
 }

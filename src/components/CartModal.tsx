@@ -50,6 +50,7 @@ import {
   getProductWeightDisplay,
 } from '../utils/cannabisLimit';
 import { calculateCartTaxes } from '../utils/taxCalculator';
+import ScreenHeader from './ScreenHeader';
 
 interface CartModalProps {
   onNavigateToCatalog?: () => void;
@@ -132,30 +133,14 @@ const CartModal = ({ onNavigateToCatalog }: CartModalProps) => {
       visible={isCartOpen}
       animationType="slide"
       onRequestClose={closeCart}>
-      <SafeAreaView style={styles.safeArea} edges={['top', 'bottom']}>
-        <StatusBar barStyle="dark-content" />
-
-        {/* ── 1. Header ─────────────────────────────────────────── */}
-        <View style={styles.header}>
-          <View style={styles.headerLeft}>
-            <View style={styles.bagIconWrap}>
-              <ShoppingBag size={20} color="#0F172A" strokeWidth={2.2} />
-            </View>
-            <View>
-              <Text style={styles.headerTitle}>SHOPPING BAG</Text>
-              <Text style={styles.headerSubtitle}>
-                {totalCount} {totalCount === 1 ? 'item' : 'items'} curated
-              </Text>
-            </View>
-          </View>
-
-          <TouchableOpacity
-            style={styles.closeBtn}
-            onPress={closeCart}
-            hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
-            <X size={20} color="#0F172A" strokeWidth={2.2} />
-          </TouchableOpacity>
-        </View>
+      <SafeAreaView style={styles.safeArea} edges={['bottom']}>
+        <ScreenHeader
+          title={`Shopping Bag (${totalCount})`}
+          showBackButton={false}
+          rightIcon={<X size={20} color="#FFFFFF" strokeWidth={2.4} />}
+          onRightPress={closeCart}
+          contentBackgroundColor="#F1F5F9"
+        />
 
         {/* ── 2. Delivery & Cannabis Limits Indicator ────────────── */}
         <View style={styles.deliveryProgressCard}>
