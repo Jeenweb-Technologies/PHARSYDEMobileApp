@@ -33,6 +33,8 @@ import { BASE_URL, API_ENDPOINTS, resolveImageUrl } from '../config/api';
 import { Product } from '../store/productStore';
 import { useCartStore } from '../store/cartStore';
 import { useProductDetailStore } from '../store/productDetailStore';
+import { useProfileStore } from '../store/profileStore';
+import PriceGate from '../components/PriceGate';
 import { getProductWeightDisplay } from '../utils/cannabisLimit';
 import DynamicBannerSlider from '../components/DynamicBannerSlider';
 import { resolveCategoryVectorIcon } from '../components/CategoryVectorIcons';
@@ -228,6 +230,8 @@ export default function CategoryCatalogScreen({
   const addToCart = useCartStore(state => state.addToCart);
   const openCart = useCartStore(state => state.openCart);
   const openDetail = useProductDetailStore(state => state.openDetail);
+  const isLoggedIn = useProfileStore(state => state.isLoggedIn);
+  const openProfile = useProfileStore(state => state.openProfile);
 
   // Load latest storefront public settings on catalog mount & screen focus
   useFocusEffect(
@@ -645,6 +649,10 @@ export default function CategoryCatalogScreen({
   };
 
   const handleAddToCart = (product: Product) => {
+    if (!isLoggedIn) {
+      openProfile('login');
+      return;
+    }
     addToCart(product, 1, false);
     const id = product.pk || product.sku;
     setAddedPopupId(id);
@@ -780,12 +788,14 @@ export default function CategoryCatalogScreen({
 
           {/* Pricing & Add to Cart Action Bar */}
           <View style={styles.priceRow}>
-            <View style={styles.priceWrap}>
-              <Text style={styles.priceText}>
-                ${priceNum.toFixed(2)}
-              </Text>
-              <Text style={styles.priceCurrency}>CAD</Text>
-            </View>
+            <PriceGate compact>
+              <View style={styles.priceWrap}>
+                <Text style={styles.priceText}>
+                  ${priceNum.toFixed(2)}
+                </Text>
+                <Text style={styles.priceCurrency}>CAD</Text>
+              </View>
+            </PriceGate>
 
             <TouchableOpacity
               style={[styles.addBtn, isAdded && styles.addBtnSuccess]}
@@ -846,7 +856,7 @@ export default function CategoryCatalogScreen({
           refreshTrigger={bannerRefreshTrigger}
           horizontalPadding={0}
           containerWidth={SCREEN_WIDTH - HORIZONTAL_PADDING * 2}
-          bannerHeight={165}
+          bannerHeight={215}
           borderRadius={16}
           marginBottom={14}
         />

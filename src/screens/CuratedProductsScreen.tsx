@@ -35,6 +35,8 @@ import { resolveImageUrl } from '../config/api';
 import { Product } from '../store/productStore';
 import { useCartStore } from '../store/cartStore';
 import { useProductDetailStore } from '../store/productDetailStore';
+import { useProfileStore } from '../store/profileStore';
+import PriceGate from '../components/PriceGate';
 import { useCuratedStore, CuratedType } from '../store/curatedStore';
 import { classifyProduct, getProductWeightDisplay } from '../utils/cannabisLimit';
 import ScreenHeader from '../components/ScreenHeader';
@@ -111,6 +113,8 @@ export default function CuratedProductsScreen({ type }: CuratedProductsScreenPro
   const addToCart = useCartStore(state => state.addToCart);
   const openCart = useCartStore(state => state.openCart);
   const openDetail = useProductDetailStore(state => state.openDetail);
+  const isLoggedIn = useProfileStore(state => state.isLoggedIn);
+  const openProfile = useProfileStore(state => state.openProfile);
 
   const pulseAnim = useRef(new Animated.Value(0.4)).current;
   useEffect(() => {
@@ -297,6 +301,10 @@ export default function CuratedProductsScreen({ type }: CuratedProductsScreenPro
   ]);
 
   const handleAddToCart = (item: Product) => {
+    if (!isLoggedIn) {
+      openProfile('login');
+      return;
+    }
     addToCart(item, 1, false);
     const id = item.pk || item.sku || item.product_name;
     setAddedPopupId(id);
@@ -455,24 +463,26 @@ export default function CuratedProductsScreen({ type }: CuratedProductsScreenPro
           </View>
 
           <View style={styles.priceRow}>
-            <View style={styles.priceWrap}>
-              <Text style={styles.priceMicroLabel}>PRICE</Text>
-              <View style={styles.effectivePriceRow}>
-                {isOnSale && (
-                  <Text
-                    style={[
-                      styles.originalPriceText,
-                      { textDecorationLine: 'line-through', color: '#94A3B8' },
-                    ]}>
-                    ${retailPrice.toFixed(2)}
+            <PriceGate compact>
+              <View style={styles.priceWrap}>
+                <Text style={styles.priceMicroLabel}>PRICE</Text>
+                <View style={styles.effectivePriceRow}>
+                  {isOnSale && (
+                    <Text
+                      style={[
+                        styles.originalPriceText,
+                        { textDecorationLine: 'line-through', color: '#94A3B8' },
+                      ]}>
+                      ${retailPrice.toFixed(2)}
+                    </Text>
+                  )}
+                  <Text style={[styles.priceText, isOnSale && styles.salePriceText]}>
+                    ${effectivePrice.toFixed(2)}
                   </Text>
-                )}
-                <Text style={[styles.priceText, isOnSale && styles.salePriceText]}>
-                  ${effectivePrice.toFixed(2)}
-                </Text>
-                <Text style={styles.priceCurrency}>CAD</Text>
+                  <Text style={styles.priceCurrency}>CAD</Text>
+                </View>
               </View>
-            </View>
+            </PriceGate>
 
             <TouchableOpacity
               style={[

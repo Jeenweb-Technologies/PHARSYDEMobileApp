@@ -47,6 +47,8 @@ import { API_ENDPOINTS, resolveImageUrl } from '../config/api';
 import { Product } from '../store/productStore';
 import { useCartStore } from '../store/cartStore';
 import { useProductDetailStore } from '../store/productDetailStore';
+import { useProfileStore } from '../store/profileStore';
+import PriceGate from '../components/PriceGate';
 import { getProductWeightDisplay } from '../utils/cannabisLimit';
 import ScreenHeader from '../components/ScreenHeader';
 
@@ -165,6 +167,8 @@ export default function DealsScreen() {
   const addToCart = useCartStore(state => state.addToCart);
   const openCart = useCartStore(state => state.openCart);
   const openDetail = useProductDetailStore(state => state.openDetail);
+  const isLoggedIn = useProfileStore(state => state.isLoggedIn);
+  const openProfile = useProfileStore(state => state.openProfile);
 
   useFocusEffect(
     useCallback(() => {
@@ -401,6 +405,10 @@ export default function DealsScreen() {
   };
 
   const handleAddToCart = (product: Product) => {
+    if (!isLoggedIn) {
+      openProfile('login');
+      return;
+    }
     addToCart(product, 1, false);
     const id = product.pk || product.sku;
     setAddedPopupId(id);
@@ -590,39 +598,41 @@ export default function DealsScreen() {
 
           {/* Pricing & Add to Cart Action */}
           <View style={styles.priceRow}>
-            <View style={styles.priceWrap}>
-              {isOnSale ? (
-                <>
-                  <Text style={styles.salePriceLabel}>
-                    SALE PRICE {discountPercent ? `(-${discountPercent}%)` : ''}
-                  </Text>
-                  <View style={styles.effectivePriceRow}>
-                    <Text
-                      style={[
-                        styles.originalPriceText,
-                        { textDecorationLine: 'line-through', color: '#94A3B8' },
-                      ]}>
-                      ${retailPrice.toFixed(2)}
+            <PriceGate compact>
+              <View style={styles.priceWrap}>
+                {isOnSale ? (
+                  <>
+                    <Text style={styles.salePriceLabel}>
+                      SALE PRICE {discountPercent ? `(-${discountPercent}%)` : ''}
                     </Text>
-                    <Text style={styles.salePriceText}>${effectivePrice.toFixed(2)}</Text>
-                    <Text style={styles.priceCurrency}>CAD</Text>
-                  </View>
-                  {discountAmount && Number(discountAmount) > 0 && (
-                    <View style={styles.savingsPill}>
-                      <Text style={styles.savingsPillText}>Save ${discountAmount}</Text>
+                    <View style={styles.effectivePriceRow}>
+                      <Text
+                        style={[
+                          styles.originalPriceText,
+                          { textDecorationLine: 'line-through', color: '#94A3B8' },
+                        ]}>
+                        ${retailPrice.toFixed(2)}
+                      </Text>
+                      <Text style={styles.salePriceText}>${effectivePrice.toFixed(2)}</Text>
+                      <Text style={styles.priceCurrency}>CAD</Text>
                     </View>
-                  )}
-                </>
-              ) : (
-                <>
-                  <Text style={styles.priceLabel}>Price</Text>
-                  <View style={styles.effectivePriceRow}>
-                    <Text style={styles.regularPriceText}>${retailPrice.toFixed(2)}</Text>
-                    <Text style={styles.priceCurrency}>CAD</Text>
-                  </View>
-                </>
-              )}
-            </View>
+                    {discountAmount && Number(discountAmount) > 0 && (
+                      <View style={styles.savingsPill}>
+                        <Text style={styles.savingsPillText}>Save ${discountAmount}</Text>
+                      </View>
+                    )}
+                  </>
+                ) : (
+                  <>
+                    <Text style={styles.priceLabel}>Price</Text>
+                    <View style={styles.effectivePriceRow}>
+                      <Text style={styles.regularPriceText}>${retailPrice.toFixed(2)}</Text>
+                      <Text style={styles.priceCurrency}>CAD</Text>
+                    </View>
+                  </>
+                )}
+              </View>
+            </PriceGate>
 
             <TouchableOpacity
               style={[styles.addBtn, isAdded && styles.addBtnSuccess, isOutOfStock && styles.addBtnDisabled]}

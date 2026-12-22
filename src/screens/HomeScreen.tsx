@@ -48,12 +48,13 @@ import { useProfileStore } from '../store/profileStore';
 import { useCuratedStore } from '../store/curatedStore';
 import { navigate } from '../navigation/navigationRef';
 import DynamicBannerSlider from '../components/DynamicBannerSlider';
+import PriceGate from '../components/PriceGate';
 import { getProductWeightDisplay, classifyProduct } from '../utils/cannabisLimit';
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
 const HORIZONTAL_PADDING = 14;
 const BANNER_WIDTH = SCREEN_WIDTH - HORIZONTAL_PADDING * 2;
-const BANNER_HEIGHT = 180;
+const BANNER_HEIGHT = 215;
 const CARD_GAP = 10;
 const CARD_WIDTH = (SCREEN_WIDTH - HORIZONTAL_PADDING * 2 - CARD_GAP) / 2;
 
@@ -171,6 +172,7 @@ const HomeScreen = () => {
   const cartCount = useCartStore(state => state.totalCount);
   const openDetail = useProductDetailStore(state => state.openDetail);
   const openProfile = useProfileStore(state => state.openProfile);
+  const isLoggedIn = useProfileStore(state => state.isLoggedIn);
 
   // ── Curated Store (New Arrivals & Best Sellers) ──────────────
   const newArrivals = useCuratedStore(state => state.newArrivals);
@@ -239,7 +241,15 @@ const HomeScreen = () => {
       const cleanList = (arr: any[]) =>
         (Array.isArray(arr) ? arr : []).filter(p => isProductOnSale(p) && isProductInStock(p));
 
-      const [resCannabis, resGeneral] = await Promise.allSettled([
+      const ALL_NICOTINE_QUERY =
+        'Disposable Vapes,Nicotine Closed Pods,Nicotine E-Juice,NICOTINE POUCHES / SNUS,Nicotine Vapes,vapes & e-juices,vaping accessories,Nicotine Hardware,Closed Pod Systems,Closed Pods,E-Juice,Nicotine,Nicotine Pouches,Snus';
+
+      const [resNicotine, resCannabis, resGeneral] = await Promise.allSettled([
+        fetch(
+          `${API_ENDPOINTS.saleProducts}?limit=48&inStock=true&category=${encodeURIComponent(
+            ALL_NICOTINE_QUERY,
+          )}`,
+        ).then(r => r.json()),
         fetch(
           `${API_ENDPOINTS.saleProducts}?limit=48&inStock=true&category=${encodeURIComponent(
             ALL_CANNABIS_QUERY,
@@ -248,6 +258,10 @@ const HomeScreen = () => {
         fetch(`${API_ENDPOINTS.saleProducts}?limit=48&inStock=true`).then(r => r.json()),
       ]);
 
+      const rawNicotine =
+        resNicotine.status === 'fulfilled'
+          ? resNicotine.value?.products || resNicotine.value?.data || []
+          : [];
       const rawCannabis =
         resCannabis.status === 'fulfilled'
           ? resCannabis.value?.products || resCannabis.value?.data || []
@@ -258,7 +272,7 @@ const HomeScreen = () => {
           : [];
 
       const allMap = new Map<string, Product>();
-      [...rawCannabis, ...rawGeneral].forEach((p: Product) => {
+      [...rawNicotine, ...rawCannabis, ...rawGeneral].forEach((p: Product) => {
         const id = String(p.pk || p.sku || p.product_name || '');
         if (id && !allMap.has(id)) {
           allMap.set(id, p);
@@ -679,89 +693,6 @@ const HomeScreen = () => {
 
     return (
       <View style={styles.headerContent}>
-        {/* ── 1. Dynamic Promotional Hero Banner Carousel (from /api/banners) ── */}
-        <DynamicBannerSlider
-          placement="home"
-          fallbackImages={HERO_IMAGES}
-          refreshTrigger={bannerRefreshTrigger}
-          horizontalPadding={HORIZONTAL_PADDING}
-          bannerHeight={BANNER_HEIGHT}
-        />
-
-        {/* ── 1.5. Explore Our Collections (2 Compact Cards Visible Side-by-Side) ── */}
-        <View style={styles.collectionsSection}>
-          <View style={styles.collectionsHeader}>
-           
-            <Text style={styles.collectionsTitle}>CANNABIS &amp; NICOTINE VAPE</Text>
-            <Text style={styles.collectionsSubtitle}>
-              Select your preferred collection to discover lab-tested craft cannabis or premium nicotine vape devices and pods.
-            </Text>
-          </View>
-
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            contentContainerStyle={styles.collectionsScrollContent}>
-            {/* Card 1: Nicotine Vape */}
-            <TouchableOpacity
-              style={styles.collectionCard}
-              activeOpacity={0.9}
-              onPress={() => navigateToCategory('Nicotine')}>
-              <View style={styles.collectionCardGlow} />
-              <View style={styles.collectionCardTop}>
-                <View style={styles.collectionCardImageWrap}>
-                  <Image
-                    source={require('../assets/Images/cannabis.png')}
-                    style={styles.collectionCardImage}
-                    resizeMode="cover"
-                  />
-                </View>
-                <Text style={styles.collectionCardTitle} numberOfLines={1}>
-                  NICOTINE VAPE
-                </Text>
-                <Text style={styles.collectionCardDesc} numberOfLines={2}>
-                  Closed pods, disposables, e-liquids &amp; hardware.
-                </Text>
-              </View>
-              <View style={styles.collectionCtaBtn}>
-                <Text style={styles.collectionCtaText} numberOfLines={1}>
-                  SHOP NICOTINE
-                </Text>
-                <ArrowRight size={11} color="#0F172A" strokeWidth={2.6} />
-              </View>
-            </TouchableOpacity>
-
-            {/* Card 2: Cannabis */}
-            <TouchableOpacity
-              style={styles.collectionCard}
-              activeOpacity={0.9}
-              onPress={() => navigateToCategory('Cannabis')}>
-              <View style={styles.collectionCardGlow} />
-              <View style={styles.collectionCardTop}>
-                <View style={styles.collectionCardImageWrap}>
-                  <Image
-                    source={require('../assets/Images/Nicotine.png')}
-                    style={styles.collectionCardImage}
-                    resizeMode="cover"
-                  />
-                </View>
-                <Text style={styles.collectionCardTitle} numberOfLines={1}>
-                  CANNABIS
-                </Text>
-                <Text style={styles.collectionCardDesc} numberOfLines={2}>
-                  Craft flower, pre-rolls, extracts &amp; edibles.
-                </Text>
-              </View>
-              <View style={styles.collectionCtaBtn}>
-                <Text style={styles.collectionCtaText} numberOfLines={1}>
-                  SHOP CANNABIS
-                </Text>
-                <ArrowRight size={11} color="#0F172A" strokeWidth={2.6} />
-              </View>
-            </TouchableOpacity>
-          </ScrollView>
-        </View>
-
         {/* ── 3. Nicotine Vapes On Sale Section ── */}
         {showSaleProductsSection && nicotineSaleProducts.length > 0 && (
           <View style={styles.cannabisSaleSection}>
@@ -1213,6 +1144,10 @@ const HomeScreen = () => {
 };
 
   const handleAddToCart = (item: Product) => {
+    if (!isLoggedIn) {
+      openProfile('login');
+      return;
+    }
     addToCart(item, 1, false);
     const key = item.pk || item.sku || item.product_name;
     setAddedProductId(key);
@@ -1389,30 +1324,33 @@ const HomeScreen = () => {
             </View>
           </View>
 
-          {/* Bottom Pricing & Action Bar (Mirrors Frontend ProductCard Mobile View) */}
+          {/* Bottom Pricing & Circular Quick-Add Row */}
           <View style={styles.priceRow}>
-            <View style={styles.priceWrap}>
-              <Text style={styles.priceMicroLabel}>PRICE</Text>
-              <View style={styles.effectivePriceRow}>
-                {isOnSale && (
-                  <Text
-                    style={[
-                      styles.originalPriceText,
-                      { textDecorationLine: 'line-through', color: '#94A3B8' },
-                    ]}>
-                    ${retailPrice.toFixed(2)}
-                  </Text>
-                )}
-                <Text style={[styles.priceText, isOnSale && styles.salePriceText]}>
-                  ${effectivePrice.toFixed(2)}
-                </Text>
-                <Text style={styles.priceCurrency}>CAD</Text>
-              </View>
+            <View style={{ flex: 1, marginRight: 6 }}>
+              <PriceGate compact>
+                <View style={styles.priceWrap}>
+                  <View style={styles.effectivePriceRow}>
+                    {isOnSale && (
+                      <Text
+                        style={[
+                          styles.originalPriceText,
+                          { textDecorationLine: 'line-through', color: '#94A3B8' },
+                        ]}>
+                        ${retailPrice.toFixed(2)}
+                      </Text>
+                    )}
+                    <Text style={[styles.priceText, isOnSale && styles.salePriceText]}>
+                      ${effectivePrice.toFixed(2)}
+                    </Text>
+                    <Text style={styles.priceCurrency}>CAD</Text>
+                  </View>
+                </View>
+              </PriceGate>
             </View>
 
             <TouchableOpacity
               style={[
-                styles.addBtn,
+                styles.circleQuickAddBtn,
                 isAdded && styles.addBtnAdded,
                 isOutOfStock && styles.addBtnDisabled,
               ]}
@@ -1420,9 +1358,9 @@ const HomeScreen = () => {
               disabled={isOutOfStock}
               onPress={() => !isOutOfStock && handleAddToCart(item)}>
               {isAdded ? (
-                <Check size={15} color="#3B82F6" strokeWidth={3} />
+                <Check size={15} color="#0166dc" strokeWidth={3} />
               ) : (
-                <ShoppingBag size={15} color={isOutOfStock ? '#94A3B8' : '#FFFFFF'} strokeWidth={2.2} />
+                <Plus size={17} color={isOutOfStock ? '#94A3B8' : '#FFFFFF'} strokeWidth={2.6} />
               )}
             </TouchableOpacity>
           </View>
@@ -1435,9 +1373,8 @@ const HomeScreen = () => {
 
   return (
     <SafeAreaView style={styles.safeArea} edges={['top', 'left', 'right']}>
-      {/* ── Header ────────────────────────────────────────────── */}
+      {/* ── Airy Top Header (Logo Left, Circular Cart Right) ── */}
       <View style={styles.header}>
-        {/* Left: Brand Logo */}
         <View style={styles.logoWrapper}>
           <Image
             source={require('../assets/Images/logo.png')}
@@ -1446,56 +1383,12 @@ const HomeScreen = () => {
           />
         </View>
 
-        {/* Right: User Avatar */}
-        <View style={styles.headerRightRow}>
-          <TouchableOpacity
-            style={styles.avatarButton}
-            activeOpacity={0.7}
-            onPress={() => openProfile()}
-            hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
-            <CircleUser size={26} color="#0F172A" strokeWidth={1.8} />
-          </TouchableOpacity>
-        </View>
-      </View>
-
-      {/* ── Curved Body Section After Header ───────────────────── */}
-      <View style={styles.curvedBodyContainer}>
-        {/* ── Fixed Search Bar & Right-Side Cart (Stable & Non-Unmounting) ── */}
-        <View style={styles.searchBarRow}>
-        <View style={styles.searchBar}>
-          <Search size={18} color={MUTED} style={styles.searchIcon} />
-          <TextInput
-            style={styles.searchInput}
-            placeholder="Search by Keyword or Product ID"
-            placeholderTextColor={MUTED}
-            value={searchText}
-            onChangeText={setSearchText}
-            returnKeyType="search"
-            autoCorrect={false}
-            autoCapitalize="none"
-          />
-          {isSearchActive ? (
-            <ActivityIndicator size="small" color={ACCENT_DEEP} style={{ marginRight: 6 }} />
-          ) : searchText.length > 0 ? (
-            <TouchableOpacity
-              onPress={() => {
-                setSearchText('');
-                setSearchQuery('');
-              }}
-              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-              style={styles.clearSearchBtn}>
-              <X size={16} color={MUTED} />
-            </TouchableOpacity>
-          ) : null}
-        </View>
-
-        {/* Right side of search: Cart Icon */}
         <TouchableOpacity
-          style={styles.searchCartButton}
+          style={styles.headerCartCircleBtn}
           onPress={openCart}
           activeOpacity={0.75}
           hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
-          <ShoppingCart size={22} color="#0F172A" strokeWidth={1.9} />
+          <ShoppingCart size={20} color="#0F172A" strokeWidth={2} />
           {cartCount > 0 && (
             <View style={styles.cartBadge}>
               <Text style={styles.cartBadgeText}>
@@ -1506,7 +1399,115 @@ const HomeScreen = () => {
         </TouchableOpacity>
       </View>
 
-      {/* ── Main FlatList Grid ────────────────────────────────── */}
+      {/* ── Fixed Top Section (Banner + Search + Shop by Category) ── */}
+      <View style={styles.curvedBodyContainer}>
+        <View style={styles.fixedTopSection}>
+          <View style={[styles.searchBarRow, { marginTop: 4, marginBottom: 12 }]}>
+            <View style={styles.searchBar}>
+              <Search size={18} color={MUTED} style={styles.searchIcon} />
+              <TextInput
+                style={styles.searchInput}
+                placeholder="Search..."
+                placeholderTextColor={MUTED}
+                value={searchText}
+                onChangeText={setSearchText}
+                returnKeyType="search"
+                autoCorrect={false}
+                autoCapitalize="none"
+              />
+              {isSearchActive ? (
+                <ActivityIndicator size="small" color={ACCENT_DEEP} style={{ marginRight: 6 }} />
+              ) : searchText.length > 0 ? (
+                <TouchableOpacity
+                  onPress={() => {
+                    setSearchText('');
+                    setSearchQuery('');
+                  }}
+                  hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                  style={styles.clearSearchBtn}>
+                  <X size={16} color={MUTED} />
+                </TouchableOpacity>
+              ) : null}
+            </View>
+          </View>
+
+          <DynamicBannerSlider
+            placement="home"
+            fallbackImages={HERO_IMAGES}
+            refreshTrigger={bannerRefreshTrigger}
+            horizontalPadding={HORIZONTAL_PADDING}
+            bannerHeight={BANNER_HEIGHT}
+          />
+
+          <View style={styles.shopByCatSection}>
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={styles.shopByCatScroll}>
+              <TouchableOpacity
+                style={[styles.shopByCatPill, styles.shopByCatPillActive]}
+                activeOpacity={0.8}
+                onPress={() => {}}>
+                <Sparkles size={14} color="#FFFFFF" strokeWidth={2.4} />
+                <Text style={styles.shopByCatPillTextActive}>All</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={styles.shopByCatPill}
+                activeOpacity={0.8}
+                onPress={() => navigateToCategory('Cannabis')}>
+                <Leaf size={14} color="#0166dc" strokeWidth={2.2} />
+                <Text style={styles.shopByCatPillText}>Cannabis</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={styles.shopByCatPill}
+                activeOpacity={0.8}
+                onPress={() => navigateToCategory('Nicotine')}>
+                <Flame size={14} color="#0166dc" strokeWidth={2.2} />
+                <Text style={styles.shopByCatPillText}>Nicotine Vapes</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={styles.shopByCatPill}
+                activeOpacity={0.8}
+                onPress={() =>
+                  navigation.navigate('Deals', {
+                    title: 'Best Sellers',
+                    customProducts: bestSellers,
+                  })
+                }>
+                <Crown size={14} color="#0166dc" strokeWidth={2.2} />
+                <Text style={styles.shopByCatPillText}>Best Sellers</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={styles.shopByCatPill}
+                activeOpacity={0.8}
+                onPress={() =>
+                  navigation.navigate('Deals', {
+                    title: 'New Arrivals',
+                    customProducts: newArrivals,
+                  })
+                }>
+                <Sparkles size={14} color="#0166dc" strokeWidth={2.2} />
+                <Text style={styles.shopByCatPillText}>New Arrivals</Text>
+              </TouchableOpacity>
+              {cannabisSaleProducts.length > 0 && (
+                <TouchableOpacity
+                  style={styles.shopByCatPill}
+                  activeOpacity={0.8}
+                  onPress={() =>
+                    navigation.navigate('Deals', {
+                      title: 'Cannabis On Sale',
+                      customProducts: cannabisSaleProducts,
+                    })
+                  }>
+                  <Sparkles size={14} color="#E11D48" strokeWidth={2.2} />
+                  <Text style={styles.shopByCatPillText}>On Sale</Text>
+                </TouchableOpacity>
+              )}
+            </ScrollView>
+          </View>
+        </View>
+
+      {/* ── Scrollable Products Area Below Shop by Category ── */}
       {isLoading && products.length === 0 ? (
         <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.listContent}>
           {renderHeader()}
@@ -2045,26 +2046,107 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     paddingHorizontal: HORIZONTAL_PADDING,
-    paddingVertical: 12,
+    paddingTop: 10,
+    paddingBottom: 10,
     backgroundColor: '#FFFFFF',
+  },
+  avatarCircleBtn: {
+    width: 42,
+    height: 42,
+    borderRadius: 21,
+    backgroundColor: '#EFF6FF',
+    borderWidth: 1,
+    borderColor: '#BFDBFE',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  headerCartCircleBtn: {
+    width: 42,
+    height: 42,
+    borderRadius: 21,
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    alignItems: 'center',
+    justifyContent: 'center',
+    position: 'relative',
+    shadowColor: '#0F172A',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.05,
+    shadowRadius: 4,
+    elevation: 2,
   },
   curvedBodyContainer: {
     flex: 1,
     backgroundColor: '#F1F5F9',
-    borderTopLeftRadius: 24,
-    borderTopRightRadius: 24,
-    borderWidth: 0.5,
-    borderBottomWidth: 0,
-    borderColor: '#0166dc',
-    paddingTop: 14,
-    overflow: 'hidden',
+    paddingTop: 4,
+  },
+  fixedTopSection: {
+    backgroundColor: '#F1F5F9',
+    paddingBottom: 6,
+    borderBottomWidth: 1,
+    borderBottomColor: '#E2E8F0',
   },
   logoWrapper: {
     justifyContent: 'center',
+    alignItems: 'center',
   },
   logo: {
-    width: 140,
-    height: 38,
+    width: 118,
+    height: 32,
+  },
+  shopByCatSection: {
+    marginTop: 14,
+    marginBottom: 8,
+  },
+  shopByCatTitle: {
+    fontSize: 17,
+    fontWeight: '800',
+    color: '#0F172A',
+    paddingHorizontal: HORIZONTAL_PADDING,
+    marginBottom: 10,
+  },
+  shopByCatScroll: {
+    paddingHorizontal: HORIZONTAL_PADDING,
+    gap: 8,
+  },
+  shopByCatPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    borderRadius: 999,
+    paddingHorizontal: 14,
+    paddingVertical: 9,
+  },
+  shopByCatPillActive: {
+    backgroundColor: '#0166dc',
+    borderColor: '#0166dc',
+  },
+  shopByCatPillText: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: '#0F172A',
+  },
+  shopByCatPillTextActive: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: '#FFFFFF',
+  },
+  circleQuickAddBtn: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: '#0166dc',
+    alignItems: 'center',
+    justifyContent: 'center',
+    shadowColor: '#0166dc',
+    shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: 0.25,
+    shadowRadius: 5,
+    elevation: 3,
   },
   headerRightRow: {
     flexDirection: 'row',
@@ -2261,11 +2343,16 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     backgroundColor: '#FFFFFF',
-    borderRadius: 12,
-    paddingHorizontal: 14,
+    borderRadius: 999,
+    paddingHorizontal: 16,
     height: 46,
     borderWidth: 1,
-    borderColor: BORDER,
+    borderColor: '#E2E8F0',
+    shadowColor: '#0F172A',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.04,
+    shadowRadius: 4,
+    elevation: 1,
   },
   searchCartButton: {
     width: 46,
@@ -2418,30 +2505,37 @@ const styles = StyleSheet.create({
     fontWeight: '700',
   },
 
-  // Product Card & UI Changes
   productCard: {
     width: CARD_WIDTH,
     backgroundColor: '#FFFFFF',
     borderRadius: 18,
     borderWidth: 1,
-    borderColor: '#E2E8F0',
+    borderColor: '#DCE7F7',
     overflow: 'hidden',
-    shadowColor: '#0F172A',
-    shadowOffset: { width: 0, height: 2 },
+    shadowColor: '#0166dc',
+    shadowOffset: { width: 0, height: 3 },
     shadowOpacity: 0.06,
     shadowRadius: 8,
-    elevation: 3,
+    elevation: 2,
   },
   imageWrap: {
     width: '100%',
-    aspectRatio: 1,
+    aspectRatio: 1.08,
     backgroundColor: '#F8FAFC',
     alignItems: 'center',
     justifyContent: 'center',
     position: 'relative',
-    borderBottomWidth: 1,
-    borderBottomColor: '#F1F5F9',
+    overflow: 'hidden',
     padding: 8,
+    borderBottomWidth: 1,
+    borderBottomColor: '#EEF2F7',
+  },
+  cardBody: {
+    flex: 1,
+    paddingHorizontal: 10,
+    paddingTop: 10,
+    paddingBottom: 10,
+    justifyContent: 'space-between',
   },
   productImage: {
     width: '100%',
@@ -2557,11 +2651,6 @@ const styles = StyleSheet.create({
   },
 
   // 3) Card Details & UI Changes (Mirrors Frontend ProductCard Responsive Mobile View)
-  cardBody: {
-    flex: 1,
-    padding: 10,
-    justifyContent: 'space-between',
-  },
   cardTopInfo: {
     flexShrink: 1,
   },
@@ -2941,14 +3030,17 @@ const styles = StyleSheet.create({
   // Curated Cards (New Arrivals & Best Sellers on Home)
   homeCuratedSection: {
     paddingHorizontal: HORIZONTAL_PADDING,
-    marginTop: 8,
-    marginBottom: 6,
+    marginTop: 0,
+    marginBottom: 0,
+    paddingTop: 14,
+    paddingBottom: 14,
+    backgroundColor: '#F1F5F9',
   },
   homeCuratedSectionDeals: {
-    marginTop: 12,
+    marginTop: 0,
   },
   homeCuratedSectionBest: {
-    marginTop: 12,
+    marginTop: 0,
   },
   homeCuratedHeader: {
     flexDirection: 'row',
@@ -3321,14 +3413,13 @@ const styles = StyleSheet.create({
   // ── Cannabis On Sale Section (Matches Frontend HomePage Section 3B) ──
   cannabisSaleSection: {
     paddingHorizontal: HORIZONTAL_PADDING,
-    marginTop: 18,
-    marginBottom: 10,
+    marginTop: 0,
+    marginBottom: 0,
     paddingTop: 14,
     paddingBottom: 14,
-    backgroundColor: '#F8FAFC',
+    backgroundColor: '#F1F5F9',
     borderTopWidth: 1,
-    borderBottomWidth: 1,
-    borderColor: '#E2E8F0',
+    borderTopColor: '#E2E8F0',
   },
   cannabisSaleHeader: {
     marginBottom: 12,

@@ -1,14 +1,13 @@
 import React from 'react';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
-import { View, Text, StyleSheet, Platform, Image } from 'react-native';
+import { View, Text, StyleSheet, Platform, Image, Pressable } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
   House,
   PackageCheck,
-  LayoutGridCircles,
-  Cigarette,
-  Cannabis,
-  Sparkles,
+  Leaf,
+  Flame,
+  User,
 } from 'lucide-react-native';
 
 import HomeScreen from '../screens/HomeScreen';
@@ -37,28 +36,27 @@ function TabIcon({
   focused: boolean;
 }) {
   return (
-    <View style={styles.tabItemContainer}>
-      <View style={[styles.activeTopIndicator, focused && styles.activeTopIndicatorVisible]} />
-      <View style={[styles.iconPill, focused && styles.iconPillActive]}>
-        {imageSource ? (
-          <View style={[styles.tabImageWrapper, focused && styles.tabImageWrapperActive]}>
-            <Image
-              source={imageSource}
-              style={styles.tabImage}
-              resizeMode="cover"
-            />
-          </View>
-        ) : Icon ? (
-          <Icon
-            size={24}
-            color={focused ? ACTIVE_COLOR : MUTED}
-            strokeWidth={focused ? 2.4 : 1.9}
+    <View style={[styles.tabPill, focused && styles.tabPillActive]}>
+      {imageSource ? (
+        <View style={[styles.tabImageWrapper, focused && styles.tabImageWrapperActive]}>
+          <Image
+            source={imageSource}
+            style={styles.tabImage}
+            resizeMode="cover"
           />
-        ) : null}
-      </View>
-      <Text style={[styles.label, focused && styles.labelActive]} numberOfLines={1}>
-        {label}
-      </Text>
+        </View>
+      ) : Icon ? (
+        <Icon
+          size={focused ? 20 : 22}
+          color={focused ? '#FFFFFF' : '#334155'}
+          strokeWidth={focused ? 2.4 : 1.9}
+        />
+      ) : null}
+      {focused && (
+        <Text style={styles.pillLabelActive} numberOfLines={1}>
+          {label}
+        </Text>
+      )}
     </View>
   );
 }
@@ -78,7 +76,16 @@ const BottomTabNavigator = () => {
             bottom: bottomInset,
           },
         ],
+        tabBarItemStyle: styles.tabBarItem,
+        tabBarIconStyle: styles.tabBarIcon,
         tabBarShowLabel: false,
+        tabBarButton: ({ ref: _ref, ...props }: any) => (
+          <Pressable
+            {...props}
+            android_ripple={{ color: 'transparent' }}
+            style={props.style}
+          />
+        ),
       }}>
       <Tab.Screen
         name="Home"
@@ -95,8 +102,7 @@ const BottomTabNavigator = () => {
         options={{
           tabBarIcon: ({ focused }) => (
             <TabIcon
-            Icon={Cannabis}
-              // imageSource={require('../assets/Images/Nicotine.png')}
+              Icon={Leaf}
               label="Cannabis"
               focused={focused}
             />
@@ -109,8 +115,7 @@ const BottomTabNavigator = () => {
         options={{
           tabBarIcon: ({ focused }) => (
             <TabIcon
-            Icon={Cigarette}
-              // imageSource={require('../assets/Images/cannabis.png')}
+              Icon={Flame}
               label="Nicotine Vapes"
               focused={focused}
             />
@@ -139,7 +144,7 @@ const BottomTabNavigator = () => {
         component={MenuScreen}
         options={{
           tabBarIcon: ({ focused }) => (
-            <TabIcon Icon={LayoutGridCircles} label="Menu" focused={focused} />
+            <TabIcon Icon={User} label="Profile" focused={focused} />
           ),
         }}
       />
@@ -160,47 +165,53 @@ const BottomTabNavigator = () => {
 const styles = StyleSheet.create({
   tabBar: {
     position: 'absolute',
-    left: 14,
-    right: 14,
-    height: 68,
+    left: 0,
+    right: 0,
+    marginHorizontal: 16,
+    height: 64,
     backgroundColor: CARD_BG,
     borderWidth: 1,
-    borderColor: '#CBD5E1',
-    borderRadius: 26,
+    borderColor: '#E2E8F0',
+    borderRadius: 999,
     elevation: 16,
     overflow: 'hidden',
-    paddingTop: 4,
-    paddingBottom: 6,
-    paddingHorizontal: 8,
+    paddingHorizontal: 10,
     shadowColor: '#0F172A',
     shadowOffset: { width: 0, height: 6 },
-    shadowOpacity: 0.14,
+    shadowOpacity: 0.12,
     shadowRadius: 16,
   },
-  tabItemContainer: {
+  tabBarItem: {
+    height: 64,
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingVertical: 0,
+  },
+  tabBarIcon: {
+    flex: 1,
+    width: '100%',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  tabPill: {
+    flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    minWidth: 66,
-  },
-  activeTopIndicator: {
-    width: 20,
-    height: 3,
+    gap: 5,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
     borderRadius: 999,
-    backgroundColor: 'transparent',
-    marginBottom: 4,
   },
-  activeTopIndicatorVisible: {
+  tabPillActive: {
     backgroundColor: ACTIVE_COLOR,
-  },
-  iconPill: {
     paddingHorizontal: 14,
-    paddingVertical: 4,
-    borderRadius: 999,
-    alignItems: 'center',
-    justifyContent: 'center',
+    minWidth: 88,
   },
-  iconPillActive: {
-    backgroundColor: 'transparent',
+  pillLabelActive: {
+    fontSize: 11.5,
+    fontWeight: '800',
+    color: '#FFFFFF',
+    flexShrink: 0,
   },
   tabImageWrapper: {
     width: 25,

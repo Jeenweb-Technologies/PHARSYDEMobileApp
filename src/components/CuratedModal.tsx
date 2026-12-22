@@ -43,6 +43,8 @@ import { useCuratedStore, CuratedType } from '../store/curatedStore';
 import { Product } from '../store/productStore';
 import { useCartStore } from '../store/cartStore';
 import { useProductDetailStore } from '../store/productDetailStore';
+import { useProfileStore } from '../store/profileStore';
+import PriceGate from './PriceGate';
 import { resolveImageUrl } from '../config/api';
 import { navigate } from '../navigation/navigationRef';
 import { getProductWeightDisplay } from '../utils/cannabisLimit';
@@ -98,6 +100,8 @@ export default function CuratedModal() {
 
   const { totalCount, openCart, addToCart } = useCartStore();
   const { openDetail } = useProductDetailStore();
+  const isLoggedIn = useProfileStore(state => state.isLoggedIn);
+  const openProfile = useProfileStore(state => state.openProfile);
 
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('All');
@@ -127,6 +131,11 @@ export default function CuratedModal() {
   }, [pulseAnim]);
 
   const handleAddToCart = (item: any) => {
+    if (!isLoggedIn) {
+      closeCuratedModal();
+      setTimeout(() => openProfile('login'), 300);
+      return;
+    }
     addToCart(item, 1, false);
     const key = item.pk || item.sku || item.product_name;
     setAddedProductId(key);
@@ -653,12 +662,16 @@ export default function CuratedModal() {
 
                       {/* Price & Add Button */}
                       <View style={styles.priceRow}>
-                        <View style={styles.priceWrap}>
-                          <Text style={styles.priceText}>
-                            ${priceNum.toFixed(2)}
-                          </Text>
-                          <Text style={styles.priceCurrency}>CAD</Text>
-                        </View>
+                        <PriceGate
+                          compact
+                          onBeforeOpenLogin={closeCuratedModal}>
+                          <View style={styles.priceWrap}>
+                            <Text style={styles.priceText}>
+                              ${priceNum.toFixed(2)}
+                            </Text>
+                            <Text style={styles.priceCurrency}>CAD</Text>
+                          </View>
+                        </PriceGate>
 
                         <TouchableOpacity
                           style={[styles.addBtn, isAdded && styles.addBtnSuccess]}

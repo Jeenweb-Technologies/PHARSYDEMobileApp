@@ -61,6 +61,9 @@ const STORE_INFO = {
 const MenuScreen = () => {
   const navigation = useNavigation<any>();
   const openProfile = useProfileStore(state => state.openProfile);
+  const profileUser = useProfileStore(state => state.user);
+  const isLoggedIn = useProfileStore(state => state.isLoggedIn);
+  const logoutProfile = useProfileStore(state => state.logout);
   const activePage = useMenuStore(state => state.activePage);
   const setActivePage = useMenuStore(state => state.setActivePage);
   const expandedPolicies = useMenuStore(state => state.expandedPolicies);
@@ -679,13 +682,6 @@ const MenuScreen = () => {
       onPress?: () => void;
     }[] = [
       {
-        id: 'profile',
-        title: 'Profile',
-        desc: 'Account details, reward tokens & saved preferences',
-        icon: User,
-        onPress: () => openProfile(),
-      },
-      {
         id: 'order',
         title: 'Order',
         desc: 'Track pickup & courier delivery order history',
@@ -721,123 +717,137 @@ const MenuScreen = () => {
         showsVerticalScrollIndicator={false}
         contentContainerStyle={styles.menuScroll}
         keyboardShouldPersistTaps="handled">
-        {/* Brand Showcase Header */}
-      
-        {/* Curated Collections: New Arrivals & Best Sellers */}
-       
+        {/* Centered Profile Hero Card */}
+        <View style={styles.profileHeroCard}>
+          <View style={styles.profileHeroAvatarRing}>
+            <View style={styles.profileHeroAvatarInner}>
+              <User size={32} color="#0166dc" strokeWidth={2.1} />
+            </View>
+          </View>
 
-        {/* <Text style={styles.menuSectionHeader}>INFORMATION & POLICIES</Text> */}
+          <Text style={styles.profileHeroName} numberOfLines={1}>
+            {isLoggedIn ? profileUser?.name || 'Member Account' : 'Welcome to Pharsyde'}
+          </Text>
+          <Text style={styles.profileHeroSub} numberOfLines={1}>
+            {isLoggedIn
+              ? profileUser?.email || 'Verified 19+ Member'
+              : 'Sign in to view prices, earn rewards & order'}
+          </Text>
 
-        {/* Vertical Menu Navigation Cards */}
-        <View style={styles.cardsContainer}>
-          {menuItems.map(item => {
-            const Icon = item.icon;
-            return (
+          <View style={styles.profileHeroBtnRow}>
+            {isLoggedIn ? (
+              <>
+                <TouchableOpacity
+                  style={styles.profilePrimaryBtn}
+                  onPress={() => openProfile()}
+                  activeOpacity={0.85}>
+                  <Text style={styles.profilePrimaryBtnText}>View Profile</Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={styles.profileSignOutPill}
+                  onPress={() =>
+                    Alert.alert(
+                      'Sign Out',
+                      'Are you sure you want to sign out?',
+                      [
+                        { text: 'Cancel', style: 'cancel' },
+                        {
+                          text: 'OK',
+                          style: 'destructive',
+                          onPress: () => {
+                            logoutProfile();
+                            Alert.alert('Signed Out', 'Signed out successfully.');
+                          },
+                        },
+                      ],
+                    )
+                  }
+                  activeOpacity={0.8}>
+                  <Text style={styles.profileSignOutText}>Sign Out</Text>
+                </TouchableOpacity>
+              </>
+            ) : (
               <TouchableOpacity
-                key={item.id}
-                style={styles.menuCard}
-                onPress={() => (item.onPress ? item.onPress() : item.page && setActivePage(item.page))}
-                activeOpacity={0.78}>
-                {/* Top-right subtle background watermark icon */}
-                <View style={styles.menuBgIconWrap} pointerEvents="none">
-                  <Icon size={58} color="rgba(1, 102, 220, 0.1)" strokeWidth={1.6} />
-                </View>
+                style={styles.profilePrimaryBtn}
+                onPress={() => openProfile('login')}
+                activeOpacity={0.85}>
+                <Text style={styles.profilePrimaryBtnText}>Sign In / Create Account</Text>
+              </TouchableOpacity>
+            )}
+          </View>
+        </View>
 
-                <View style={styles.menuCardLeft}>
-                  <View style={styles.menuCardTextContainer}>
-                    <Text style={styles.menuCardTitle} numberOfLines={1}>
+        <Text style={styles.profileSectionLabel}>ACCOUNT &amp; SUPPORT</Text>
+
+        {/* Grouped Profile Menu List Card */}
+        <View style={styles.groupedMenuCard}>
+          {menuItems.map((item, idx) => {
+            const Icon = item.icon;
+            const isLast = idx === menuItems.length - 1;
+            return (
+              <React.Fragment key={item.id}>
+                <TouchableOpacity
+                  style={styles.groupedMenuRow}
+                  onPress={() => (item.onPress ? item.onPress() : item.page && setActivePage(item.page))}
+                  activeOpacity={0.7}>
+                  <View style={styles.groupedIconTile}>
+                    <Icon size={19} color="#0166dc" strokeWidth={2.2} />
+                  </View>
+                  <View style={styles.groupedTextCol}>
+                    <Text style={styles.groupedRowTitle} numberOfLines={1}>
                       {item.title}
                     </Text>
-                    <Text style={styles.menuCardDesc} numberOfLines={2}>
+                    <Text style={styles.groupedRowDesc} numberOfLines={1}>
                       {item.desc}
                     </Text>
                   </View>
-                </View>
-
-                <View style={styles.arrowContainer}>
-                  <ChevronRight size={20} color="#0166dc" strokeWidth={2.5} />
-                </View>
-              </TouchableOpacity>
+                  <ChevronRight size={18} color="#94A3B8" strokeWidth={2.2} />
+                </TouchableOpacity>
+                <View style={styles.groupedRowDivider} />
+              </React.Fragment>
             );
           })}
-        </View>
 
-        {/* App Version & Live Update Card */}
-        <View style={styles.appVersionCard}>
-          <View style={styles.appVersionHeaderRow}>
-            <View style={styles.appVersionHeaderLeft}>
-              <View style={styles.appVersionIconWrap}>
-                <Smartphone size={20} color="#0166dc" strokeWidth={2.2} />
-              </View>
-              <View>
-                <Text style={styles.appVersionTitle}>App Version</Text>
-                
-                <Text style={styles.appVersionSub}>
-                  Current Version: <Text style={styles.appVersionSubBold}>01.09.12</Text>
-                </Text>
-                <Text style={styles.appVersionSub}>
-                  Installed: <Text style={styles.appVersionSubBold}>v{cleanCurrentVersion}</Text>
-                </Text>
-              </View>
+          {/* App Version Row Inside Account & Support Card */}
+          <TouchableOpacity
+            style={styles.groupedMenuRow}
+            onPress={() => (updateRequired ? performUpdate() : checkForUpdates(true))}
+            disabled={updateStatus === 'checking'}
+            activeOpacity={0.7}>
+            <View style={styles.groupedIconTile}>
+              <Smartphone size={19} color="#0166dc" strokeWidth={2.2} />
             </View>
-
-            {/* Status Pill Badge */}
+            <View style={styles.groupedTextCol}>
+              <Text style={styles.groupedRowTitle} numberOfLines={1}>
+                App Version
+              </Text>
+              <Text style={styles.groupedRowDesc} numberOfLines={1}>
+                {updateStatus === 'checking'
+                  ? 'Checking for updates...'
+                  : `v${cleanCurrentVersion} • Current: 01.22.12`}
+              </Text>
+            </View>
             <View
               style={[
                 styles.versionStatusPill,
                 updateRequired ? styles.versionStatusPillUpdate : styles.versionStatusPillOk,
               ]}>
-              {updateRequired ? (
-                <ArrowDownCircle size={13} color="#DC2626" strokeWidth={2.4} />
+              {updateStatus === 'checking' ? (
+                <ActivityIndicator size="small" color="#0166dc" />
+              ) : updateRequired ? (
+                <ArrowDownCircle size={12} color="#DC2626" strokeWidth={2.4} />
               ) : (
-                <CheckCircle2 size={13} color="#059669" strokeWidth={2.4} />
+                <CheckCircle2 size={12} color="#059669" strokeWidth={2.4} />
               )}
               <Text
                 style={[
                   styles.versionStatusText,
                   updateRequired ? styles.versionStatusTextUpdate : styles.versionStatusTextOk,
                 ]}>
-                {updateRequired ? `Update: v${latestVersion}` : 'Up to Date'}
+                {updateRequired ? `Update` : 'Up to Date'}
               </Text>
             </View>
-          </View>
-
-          {/* Description line */}
-          <Text style={styles.appVersionDesc}>
-            {updateStatus === 'checking'
-              ? 'Checking backend for updates...'
-              : updateRequired
-              ? `A newer version (v${latestVersion}) is available on the server. Update to enjoy the latest features and fixes.`
-              : `Your app is running the latest version (v${cleanCurrentVersion}). No update required.`}
-          </Text>
-
-          {/* Action Row */}
-          <View style={styles.appVersionActionsRow}>
-            {updateRequired ? (
-              <TouchableOpacity
-                style={styles.updateAppBtn}
-                onPress={performUpdate}
-                activeOpacity={0.85}>
-                <ArrowDownCircle size={16} color="#FFFFFF" strokeWidth={2.4} />
-                <Text style={styles.updateAppBtnText}>Update App Now</Text>
-              </TouchableOpacity>
-            ) : null}
-
-            <TouchableOpacity
-              style={[styles.checkUpdateBtn, updateRequired && styles.checkUpdateBtnSecondary]}
-              onPress={() => checkForUpdates(true)}
-              disabled={updateStatus === 'checking'}
-              activeOpacity={0.85}>
-              {updateStatus === 'checking' ? (
-                <ActivityIndicator size="small" color="#0F172A" />
-              ) : (
-                <>
-                  <RotateCcw size={14} color="#0F172A" strokeWidth={2} />
-                  <Text style={styles.checkUpdateBtnText}>Check for Updates</Text>
-                </>
-              )}
-            </TouchableOpacity>
-          </View>
+          </TouchableOpacity>
         </View>
 
         {/* Footer Support Banner */}
@@ -862,7 +872,7 @@ const MenuScreen = () => {
       case 'contact':
         return 'Contact Us';
       default:
-        return 'Menu';
+        return 'Profile';
     }
   };
 
@@ -873,6 +883,7 @@ const MenuScreen = () => {
         showBackButton={activePage !== 'menu'}
         onBackPress={() => setActivePage('menu')}
         showCart={false}
+        contentBackgroundColor="#FFFFFF"
       />
 
       {/* ── Page Content ───────────────────────────────────────── */}
@@ -895,7 +906,7 @@ const BORDER = '#E2E8F0';
 const styles = StyleSheet.create({
   safeArea: {
     flex: 1,
-    backgroundColor: BG,
+    backgroundColor: '#FFFFFF',
   },
   header: {
     height: 56,
@@ -938,11 +949,13 @@ const styles = StyleSheet.create({
   },
   scrollView: {
     flex: 1,
+    backgroundColor: '#FFFFFF',
   },
 
   /* ── Main Menu ── */
   menuScroll: {
-    padding: 16,
+    paddingHorizontal: 0,
+    paddingTop: 4,
     paddingBottom: 120,
   },
   menuBrandBanner: {
@@ -1008,6 +1021,159 @@ const styles = StyleSheet.create({
   },
 
   /* Menu Cards (Vertical Stack) */
+  profileAccountCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#EFF6FF',
+    borderRadius: 18,
+    borderWidth: 1,
+    borderColor: '#BFDBFE',
+    padding: 14,
+    marginBottom: 14,
+    gap: 12,
+  },
+  profileAvatarWrap: {
+    width: 46,
+    height: 46,
+    borderRadius: 23,
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1.5,
+    borderColor: '#0166dc',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  profileAccountText: {
+    flex: 1,
+  },
+  profileAccountName: {
+    fontSize: 15,
+    fontWeight: '800',
+    color: '#0F172A',
+  },
+  profileAccountSub: {
+    fontSize: 11.5,
+    color: '#475569',
+    marginTop: 2,
+  },
+  profileSignOutPill: {
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#FECACA',
+    borderRadius: 999,
+    paddingHorizontal: 11,
+    paddingVertical: 6,
+  },
+  profileSignOutText: {
+    fontSize: 11,
+    fontWeight: '800',
+    color: '#DC2626',
+  },
+  profileHeroCard: {
+    backgroundColor: '#FFFFFF',
+    paddingVertical: 22,
+    paddingHorizontal: 20,
+    alignItems: 'center',
+    borderBottomWidth: 1,
+    borderBottomColor: '#F1F5F9',
+    marginBottom: 16,
+  },
+  profileHeroAvatarRing: {
+    width: 74,
+    height: 74,
+    borderRadius: 37,
+    backgroundColor: '#EFF6FF',
+    borderWidth: 2,
+    borderColor: '#BFDBFE',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 12,
+  },
+  profileHeroAvatarInner: {
+    width: 60,
+    height: 60,
+    borderRadius: 30,
+    backgroundColor: '#FFFFFF',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  profileHeroName: {
+    fontSize: 18,
+    fontWeight: '800',
+    color: '#0F172A',
+    textAlign: 'center',
+  },
+  profileHeroSub: {
+    fontSize: 12.5,
+    color: '#64748B',
+    marginTop: 4,
+    textAlign: 'center',
+  },
+  profileHeroBtnRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    marginTop: 16,
+  },
+  profilePrimaryBtn: {
+    backgroundColor: '#0166dc',
+    borderRadius: 999,
+    paddingHorizontal: 22,
+    paddingVertical: 10,
+    shadowColor: '#0166dc',
+    shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: 0.22,
+    shadowRadius: 6,
+    elevation: 3,
+  },
+  profilePrimaryBtnText: {
+    fontSize: 13,
+    fontWeight: '800',
+    color: '#FFFFFF',
+  },
+  profileSectionLabel: {
+    fontSize: 11,
+    fontWeight: '800',
+    color: '#64748B',
+    letterSpacing: 1,
+    marginLeft: 18,
+    marginBottom: 6,
+  },
+  groupedMenuCard: {
+    backgroundColor: '#FFFFFF',
+    paddingHorizontal: 18,
+  },
+  groupedMenuRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: 15,
+    gap: 12,
+  },
+  groupedIconTile: {
+    width: 40,
+    height: 40,
+    borderRadius: 12,
+    backgroundColor: '#EFF6FF',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  groupedTextCol: {
+    flex: 1,
+  },
+  groupedRowTitle: {
+    fontSize: 14.5,
+    fontWeight: '700',
+    color: '#0F172A',
+  },
+  groupedRowDesc: {
+    fontSize: 11.5,
+    color: '#64748B',
+    marginTop: 2,
+  },
+  groupedRowDivider: {
+    height: 1,
+    backgroundColor: '#F1F5F9',
+    marginLeft: 52,
+  },
   cardsContainer: {
     gap: 11,
   },
@@ -1480,11 +1646,16 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
   formCard: {
-    backgroundColor: CARD_BG,
-    borderRadius: 14,
-    padding: 16,
+    backgroundColor: '#FFFFFF',
+    borderRadius: 20,
+    padding: 18,
     borderWidth: 1,
-    borderColor: BORDER,
+    borderColor: '#DCE7F7',
+    shadowColor: '#0166dc',
+    shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: 0.06,
+    shadowRadius: 8,
+    elevation: 2,
   },
   formTitle: {
     fontSize: 15,
@@ -1525,10 +1696,15 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 8,
-    backgroundColor: ACCENT,
-    borderRadius: 10,
-    height: 44,
-    marginTop: 6,
+    backgroundColor: '#0166dc',
+    borderRadius: 999,
+    height: 48,
+    marginTop: 8,
+    shadowColor: '#0166dc',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.25,
+    shadowRadius: 8,
+    elevation: 3,
   },
   submitBtnDisabled: {
     opacity: 0.6,
@@ -1755,12 +1931,15 @@ const styles = StyleSheet.create({
     color: '#0F172A',
   },
   contactHeroCard: {
-    backgroundColor: '#EFF6FF',
-    borderRadius: 18,
+    backgroundColor: '#F0F6FF',
+    borderRadius: 20,
     borderWidth: 1,
-    borderColor: '#BFDBFE',
-    padding: 16,
-    marginBottom: 14,
+    borderColor: '#CFE2FC',
+    borderLeftWidth: 4,
+    borderLeftColor: '#0166dc',
+    paddingVertical: 18,
+    paddingHorizontal: 18,
+    marginBottom: 16,
   },
   contactHeroTitle: {
     fontSize: 20,
@@ -1849,15 +2028,15 @@ const styles = StyleSheet.create({
   storeHoursCard: {
     marginTop: 16,
     backgroundColor: '#FFFFFF',
-    borderRadius: 18,
+    borderRadius: 20,
     borderWidth: 1,
-    borderColor: '#E2E8F0',
-    padding: 16,
+    borderColor: '#DCE7F7',
+    padding: 18,
     gap: 12,
-    shadowColor: '#0F172A',
-    shadowOffset: { width: 0, height: 2 },
+    shadowColor: '#0166dc',
+    shadowOffset: { width: 0, height: 3 },
     shadowOpacity: 0.05,
-    shadowRadius: 6,
+    shadowRadius: 8,
     elevation: 2,
   },
   storeHoursHeader: {
@@ -2004,11 +2183,16 @@ const styles = StyleSheet.create({
   storeMapCard: {
     marginTop: 16,
     backgroundColor: '#FFFFFF',
-    borderRadius: 18,
+    borderRadius: 20,
     borderWidth: 1,
-    borderColor: '#E2E8F0',
-    padding: 16,
+    borderColor: '#DCE7F7',
+    padding: 18,
     gap: 14,
+    shadowColor: '#0166dc',
+    shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: 0.05,
+    shadowRadius: 8,
+    elevation: 2,
   },
   storeMapHeading: {
     fontSize: 13.5,

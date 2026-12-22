@@ -36,6 +36,8 @@ import { API_ENDPOINTS, resolveImageUrl } from '../config/api';
 import { Product, useProductStore } from '../store/productStore';
 import { useCartStore } from '../store/cartStore';
 import { useProductDetailStore } from '../store/productDetailStore';
+import { useProfileStore } from '../store/profileStore';
+import PriceGate from '../components/PriceGate';
 import { getProductWeightDisplay } from '../utils/cannabisLimit';
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
@@ -161,6 +163,8 @@ const CategoriesScreen = ({ navigation: propNavigation }: CategoriesScreenProps)
   const addToCart = useCartStore(state => state.addToCart);
   const openCart = useCartStore(state => state.openCart);
   const openDetail = useProductDetailStore(state => state.openDetail);
+  const isLoggedIn = useProfileStore(state => state.isLoggedIn);
+  const openProfile = useProfileStore(state => state.openProfile);
 
   // Load real categories dynamically from backend API / productStore
   useEffect(() => {
@@ -300,6 +304,10 @@ const CategoriesScreen = ({ navigation: propNavigation }: CategoriesScreenProps)
   }, [products, searchQuery]);
 
   const handleAddToCart = (product: Product) => {
+    if (!isLoggedIn) {
+      openProfile('login');
+      return;
+    }
     addToCart(product, 1, false);
     const id = product.pk || product.sku;
     setAddedPopupId(id);
@@ -456,12 +464,14 @@ const CategoriesScreen = ({ navigation: propNavigation }: CategoriesScreenProps)
 
           {/* Price & Add Button */}
           <View style={styles.priceRow}>
-            <View style={styles.priceWrap}>
-              <Text style={styles.priceText}>
-                ${priceNum.toFixed(2)}
-              </Text>
-              <Text style={styles.priceCurrency}>CAD</Text>
-            </View>
+            <PriceGate compact>
+              <View style={styles.priceWrap}>
+                <Text style={styles.priceText}>
+                  ${priceNum.toFixed(2)}
+                </Text>
+                <Text style={styles.priceCurrency}>CAD</Text>
+              </View>
+            </PriceGate>
 
             <TouchableOpacity
               style={[styles.addBtn, isAdded && styles.addBtnSuccess]}

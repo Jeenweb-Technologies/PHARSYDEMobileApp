@@ -15,6 +15,7 @@ import {
   RefreshControl,
   ActivityIndicator,
   Platform,
+  Alert,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import {
@@ -97,10 +98,30 @@ const OrderScreen: React.FC<OrderScreenProps> = ({ navigation }) => {
         title="My Order"
         onBackPress={() => navigation.navigate('Home')}
         showCart={false}
+        contentBackgroundColor="#FFFFFF"
         rightIcon={
           isLoggedIn ? <LogOut size={18} color="#FFFFFF" strokeWidth={2.2} /> : undefined
         }
-        onRightPress={isLoggedIn ? () => logout() : undefined}
+        onRightPress={
+          isLoggedIn
+            ? () =>
+                Alert.alert(
+                  'Sign Out',
+                  'Are you sure you want to sign out?',
+                  [
+                    { text: 'Cancel', style: 'cancel' },
+                    {
+                      text: 'OK',
+                      style: 'destructive',
+                      onPress: () => {
+                        logout();
+                        Alert.alert('Signed Out', 'Signed out successfully.');
+                      },
+                    },
+                  ],
+                )
+            : undefined
+        }
       />
 
       {/* ── Welcome User Bar (After Header Completed, If Logged In) ── */}
@@ -480,7 +501,7 @@ const OrderScreen: React.FC<OrderScreenProps> = ({ navigation }) => {
 const styles = StyleSheet.create({
   safeArea: {
     flex: 1,
-    backgroundColor: BG,
+    backgroundColor: '#FFFFFF',
   },
   header: {
     paddingHorizontal: 16,
@@ -581,44 +602,39 @@ const styles = StyleSheet.create({
 
   /* ── Protected View ── */
   scrollContentProtected: {
-    padding: 16,
-    paddingBottom: 110,
+    padding: 20,
+    paddingBottom: 120,
     flexGrow: 1,
     justifyContent: 'center',
+    backgroundColor: '#FFFFFF',
   },
   protectedCard: {
-    backgroundColor: CARD_BG,
+    backgroundColor: '#FFFFFF',
     borderRadius: 24,
-    borderWidth: 1,
-    borderColor: BORDER,
-    padding: 24,
+    paddingVertical: 20,
+    paddingHorizontal: 16,
     alignItems: 'center',
-    shadowColor: '#0F172A',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.06,
-    shadowRadius: 8,
-    elevation: 3,
   },
   lockIconBox: {
-    width: 72,
-    height: 72,
-    borderRadius: 24,
-    backgroundColor: 'rgba(59, 130, 246, 0.18)',
-    borderWidth: 1.5,
-    borderColor: 'rgba(1, 102, 220, 0.28)',
+    width: 78,
+    height: 78,
+    borderRadius: 39,
+    backgroundColor: '#EFF6FF',
+    borderWidth: 2,
+    borderColor: '#BFDBFE',
     alignItems: 'center',
     justifyContent: 'center',
-    marginBottom: 16,
+    marginBottom: 18,
   },
   compliancePill: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 5,
-    backgroundColor: '#F1F5F9',
+    backgroundColor: '#EFF6FF',
     paddingHorizontal: 12,
     paddingVertical: 5,
-    borderRadius: 12,
-    marginBottom: 10,
+    borderRadius: 999,
+    marginBottom: 12,
   },
   compliancePillText: {
     fontSize: 11,
@@ -880,16 +896,16 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 5,
-    paddingVertical: 7,
-    paddingHorizontal: 14,
-    borderRadius: 10,
-    backgroundColor: CARD_BG,
+    paddingVertical: 8,
+    paddingHorizontal: 16,
+    borderRadius: 999,
+    backgroundColor: '#FFFFFF',
     borderWidth: 1,
-    borderColor: BORDER,
+    borderColor: '#E2E8F0',
   },
   filterTabActive: {
-    backgroundColor: '#0F172A',
-    borderColor: '#0F172A',
+    backgroundColor: '#0166dc',
+    borderColor: '#0166dc',
   },
   filterTabText: {
     fontSize: 12,
@@ -979,14 +995,14 @@ const styles = StyleSheet.create({
   },
   orderCard: {
     backgroundColor: CARD_BG,
-    borderRadius: 18,
+    borderRadius: 20,
     borderWidth: 1,
-    borderColor: BORDER,
+    borderColor: '#DCE7F7',
     overflow: 'hidden',
-    shadowColor: '#0F172A',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.04,
-    shadowRadius: 5,
+    shadowColor: '#0166dc',
+    shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: 0.06,
+    shadowRadius: 8,
     elevation: 2,
   },
   cardHeader: {

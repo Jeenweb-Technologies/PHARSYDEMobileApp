@@ -28,6 +28,8 @@ import {
   Sparkles,
 } from 'lucide-react-native';
 import { useProductDetailStore } from '../store/productDetailStore';
+import { useProfileStore } from '../store/profileStore';
+import PriceGate from './PriceGate';
 import { useCartStore } from '../store/cartStore';
 import { useProductStore } from '../store/productStore';
 import { resolveImageUrl } from '../config/api';
@@ -37,6 +39,8 @@ const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get('window');
 const ProductDetailModal = () => {
   const { selectedProduct, isOpen, closeDetail } = useProductDetailStore();
   const addToCart = useCartStore(state => state.addToCart);
+  const isLoggedIn = useProfileStore(state => state.isLoggedIn);
+  const openProfile = useProfileStore(state => state.openProfile);
 
   const [quantity, setQuantity] = useState(1);
   const [activeImageUri, setActiveImageUri] = useState<string | null>(null);
@@ -115,6 +119,12 @@ const ProductDetailModal = () => {
 
   const handleAddToCart = () => {
     closeDetail();
+    if (!isLoggedIn) {
+      setTimeout(() => {
+        openProfile('login');
+      }, 350);
+      return;
+    }
     setTimeout(() => {
       addToCart(selectedProduct, quantity, false);
     }, 350);
@@ -233,24 +243,26 @@ const ProductDetailModal = () => {
             <Text style={styles.titleText}>{selectedProduct.product_name}</Text>
 
             <View style={styles.priceRow}>
-              <View style={styles.priceColumn}>
-                <Text style={styles.priceLabel}>
-                  {isOnSale ? `SALE PRICE ${discountPercent ? `(-${discountPercent}%)` : ''}` : 'Retail Price'}
-                </Text>
-                <View style={styles.row}>
-                  {isOnSale && (
-                    <Text style={[styles.priceValue, { textDecorationLine: 'line-through', color: '#94A3B8', fontSize: 16, marginRight: 8 }]}>
-                      ${priceNum.toFixed(2)}
-                    </Text>
-                  )}
-                  <Text style={[styles.priceValue, isOnSale && { color: '#E11D48' }]}>
-                    ${effectivePrice.toFixed(2)}
+              <PriceGate onBeforeOpenLogin={closeDetail}>
+                <View style={styles.priceColumn}>
+                  <Text style={styles.priceLabel}>
+                    {isOnSale ? `SALE PRICE ${discountPercent ? `(-${discountPercent}%)` : ''}` : 'Retail Price'}
                   </Text>
-                  <Text style={styles.priceLabel}> CAD</Text>
+                  <View style={styles.row}>
+                    {isOnSale && (
+                      <Text style={[styles.priceValue, { textDecorationLine: 'line-through', color: '#94A3B8', fontSize: 16, marginRight: 8 }]}>
+                        ${priceNum.toFixed(2)}
+                      </Text>
+                    )}
+                    <Text style={[styles.priceValue, isOnSale && { color: '#E11D48' }]}>
+                      ${effectivePrice.toFixed(2)}
+                    </Text>
+                    <Text style={styles.priceLabel}> CAD</Text>
+                  </View>
                 </View>
-              </View>
+              </PriceGate>
 
-              {isOnSale && discountAmount && Number(discountAmount) > 0 && (
+              {isLoggedIn && isOnSale && discountAmount && Number(discountAmount) > 0 && (
                 <View style={[styles.saleBadge, { backgroundColor: '#ECFDF5', borderColor: '#A7F3D0' }]}>
                   <Text style={[styles.saleBadgeText, { color: '#059669', fontWeight: '800' }]}>
                     Save ${discountAmount}
@@ -316,7 +328,7 @@ const ProductDetailModal = () => {
             activeOpacity={0.85}>
             <ShoppingBag size={18} color="#FFFFFF" strokeWidth={2.3} />
             <Text style={styles.addToCartText}>
-              ADD TO CART • ${totalPriceForQty}
+              {isLoggedIn ? `ADD TO CART • $${totalPriceForQty}` : 'LOGIN TO VIEW PRICE'}
             </Text>
           </TouchableOpacity>
         </View>
