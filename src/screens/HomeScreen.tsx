@@ -3470,17 +3470,18 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   cannabisSaleHeading: {
-    fontSize: 22,
+    flex: 1,
+    fontSize: 18,
     fontWeight: '900',
     color: '#0F172A',
-    letterSpacing: -0.4,
+    letterSpacing: -0.3,
     textTransform: 'uppercase',
   },
   cannabisSaleSubRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    gap: 10,
+    gap: 8,
     marginTop: 4,
   },
   cannabisSaleSub: {

@@ -53,7 +53,7 @@ function TabIcon({
         />
       ) : null}
       {focused && (
-        <Text style={styles.pillLabelActive} numberOfLines={1}>
+        <Text style={styles.pillLabelActive} numberOfLines={2}>
           {label}
         </Text>
       )}
@@ -96,6 +96,19 @@ const BottomTabNavigator = () => {
           ),
         }}
       />
+         <Tab.Screen
+        name="Nicotine"
+        component={NicotineScreen}
+        options={{
+          tabBarIcon: ({ focused }) => (
+            <TabIcon
+              Icon={Flame}
+              label="Nicotine Vapes"
+              focused={focused}
+            />
+          ),
+        }}
+      />
       <Tab.Screen
         name="Cannabis"
         component={CannabisScreen}
@@ -109,19 +122,7 @@ const BottomTabNavigator = () => {
           ),
         }}
       />
-      <Tab.Screen
-        name="Nicotine"
-        component={NicotineScreen}
-        options={{
-          tabBarIcon: ({ focused }) => (
-            <TabIcon
-              Icon={Flame}
-              label="Nicotine Vapes"
-              focused={focused}
-            />
-          ),
-        }}
-      />
+   
       <Tab.Screen
         name="Deals"
         component={DealsScreen}
@@ -167,7 +168,7 @@ const styles = StyleSheet.create({
     position: 'absolute',
     left: 0,
     right: 0,
-    marginHorizontal: 16,
+    // marginHorizontal: 16,
     height: 64,
     backgroundColor: CARD_BG,
     borderWidth: 1,
@@ -208,7 +209,7 @@ const styles = StyleSheet.create({
     minWidth: 88,
   },
   pillLabelActive: {
-    fontSize: 11.5,
+    fontSize: 10,
     fontWeight: '800',
     color: '#FFFFFF',
     flexShrink: 0,

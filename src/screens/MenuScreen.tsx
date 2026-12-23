@@ -824,7 +824,7 @@ const MenuScreen = () => {
               <Text style={styles.groupedRowDesc} numberOfLines={1}>
                 {updateStatus === 'checking'
                   ? 'Checking for updates...'
-                  : `v${cleanCurrentVersion} • Current: 01.22.12`}
+                  : `v${cleanCurrentVersion} • Current: 01.23.12`}
               </Text>
             </View>
             <View

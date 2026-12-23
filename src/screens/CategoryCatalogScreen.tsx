@@ -65,7 +65,7 @@ export interface CategoryCatalogProps {
   bannerPlacement?: 'cannabis' | 'nicotine';
 }
 
-type FilterTab = 'category' | 'strain' | 'price' | 'brand';
+type FilterTab = 'category' | 'strain' | 'price' | 'brand' | 'weight';
 type PriceRange = 'all' | 'under-25' | '25-50' | '50-100' | 'above-100';
 type SortOption = 'default' | 'price-asc' | 'price-desc' | 'thc-asc';
 
@@ -128,10 +128,17 @@ export default function CategoryCatalogScreen({
   const [backendBrands, setBackendBrands] = useState<string[]>([]);
   const [availableBackendCategories, setAvailableBackendCategories] = useState<string[] | null>(null);
   const [selectedBrand, setSelectedBrand] = useState<string | null>(null);
+  const [selectedBrands, setSelectedBrands] = useState<string[]>([]);
+  const [selectedCategoryIds, setSelectedCategoryIds] = useState<string[]>([]);
   const [selectedPriceRange, setSelectedPriceRange] = useState<PriceRange>('all');
   const [minPrice, setMinPrice] = useState<string>('');
   const [maxPrice, setMaxPrice] = useState<string>('');
   const [onSaleOnly, setOnSaleOnly] = useState<boolean>(false);
+  const [availableWeights, setAvailableWeights] = useState<number[]>([]);
+  const [selectedWeights, setSelectedWeights] = useState<number[]>([]);
+  const [minWeight, setMinWeight] = useState<string>('');
+  const [maxWeight, setMaxWeight] = useState<string>('');
+  const [weightsLoading, setWeightsLoading] = useState<boolean>(false);
   const [sortBy, setSortBy] = useState<SortOption>('default');
   const [searchQuery, setSearchQuery] = useState<string>('');
 
@@ -233,11 +240,26 @@ export default function CategoryCatalogScreen({
   const isLoggedIn = useProfileStore(state => state.isLoggedIn);
   const openProfile = useProfileStore(state => state.openProfile);
 
-  // Load latest storefront public settings on catalog mount & screen focus
+  // Load latest storefront public settings on focus & clear filters when leaving screen
   useFocusEffect(
     useCallback(() => {
       useCartStore.getState().fetchPublicSettings();
-    }, []),
+      return () => {
+        setSelectedCategory(allCategoryItem);
+        setSelectedStrain(null);
+        setSelectedBrand(null);
+        setSelectedBrands([]);
+        setSelectedCategoryIds([]);
+        setSelectedPriceRange('all');
+        setMinPrice('');
+        setMaxPrice('');
+        setOnSaleOnly(false);
+        setSortBy('default');
+        setSearchQuery('');
+        setBrandSearchQuery('');
+        setIsFilterModalOpen(false);
+      };
+    }, [allCategoryItem]),
   );
 
   // Fetch backend-configured category icon filters
@@ -278,7 +300,7 @@ export default function CategoryCatalogScreen({
       hasImageOrInStock: 'true',
       inStock: 'true',
     });
-    fetch(`${BASE_URL}/api/products/brands?${params.toString()}`)
+    fetch(`${BASE_URL}/api/products/meta/brands?${params.toString()}`)
       .then(res => res.json())
       .then(data => {
         if (!isMounted) return;
@@ -315,6 +337,49 @@ export default function CategoryCatalogScreen({
   );
   const showFloatingCannabisBar = isCannabisScreen && totalCannabisGrams > 0;
 
+  // Fetch distinct weights dynamically for Cannabis screen (matching web frontend getWeightsApi)
+  useEffect(() => {
+    if (!isCannabisScreen) return;
+    let isMounted = true;
+    setWeightsLoading(true);
+    const activeCatQuery =
+      selectedCategoryIds.length > 0
+        ? selectedCategoryIds
+            .map(id => categories.find(c => c.id === id)?.backendName)
+            .filter(Boolean)
+            .join(',')
+        : selectedCategory.id !== 'all'
+        ? selectedCategory.backendName
+        : allCategoryBackendQuery;
+    const params = new URLSearchParams({
+      category: activeCatQuery || allCategoryBackendQuery,
+      hasImageOrInStock: 'true',
+      inStock: 'true',
+    });
+    if (onSaleOnly) {
+      params.append('onSale', 'true');
+    }
+    fetch(`${BASE_URL}/api/products/meta/weights?${params.toString()}`)
+      .then(res => res.json())
+      .then(data => {
+        if (!isMounted) return;
+        const list = Array.isArray(data?.weights) ? data.weights : [];
+        const numeric = list
+          .map((w: any) => Number(w))
+          .filter((n: number) => Number.isFinite(n) && n >= 0);
+        setAvailableWeights(numeric);
+      })
+      .catch(() => {
+        if (isMounted) setAvailableWeights([]);
+      })
+      .finally(() => {
+        if (isMounted) setWeightsLoading(false);
+      });
+    return () => {
+      isMounted = false;
+    };
+  }, [isCannabisScreen, selectedCategoryIds, selectedCategory, allCategoryBackendQuery, onSaleOnly]);
+
   // ── Navigation ───────────────────────────────────────────────
   const handleBack = () => {
     try {
@@ -348,6 +413,10 @@ export default function CategoryCatalogScreen({
       return () => {
         setSearchQuery('');
         setIsFilterModalOpen(false);
+        setSelectedWeights([]);
+        setMinWeight('');
+        setMaxWeight('');
+        setOnSaleOnly(false);
       };
     }, [bannerPlacement])
   );
@@ -390,6 +459,18 @@ export default function CategoryCatalogScreen({
       if (search && search.trim()) {
         params.append('search', search.trim());
       }
+      if (onSaleOnly) {
+        params.append('onSale', 'true');
+      }
+      if (isCannabisScreen && selectedWeights.length > 0) {
+        params.append('weight', selectedWeights.join(','));
+      }
+      if (isCannabisScreen && minWeight.trim() !== '') {
+        params.append('minWeight', minWeight.trim());
+      }
+      if (isCannabisScreen && maxWeight.trim() !== '') {
+        params.append('maxWeight', maxWeight.trim());
+      }
       params.append('hasImageOrInStock', 'true');
       params.append('inStock', 'true');
       params.append('limit', search && search.trim() ? '100' : '150');
@@ -414,7 +495,7 @@ export default function CategoryCatalogScreen({
       setIsRefreshing(false);
       setIsSearchPending(false);
     }
-  }, [title]);
+  }, [title, onSaleOnly, isCannabisScreen, selectedWeights, minWeight, maxWeight]);
 
   const isSearchActive =
     isSearchPending ||
@@ -449,7 +530,7 @@ export default function CategoryCatalogScreen({
   // ── Fetch Available Categories from backend API meta endpoint (hasImageOrInStock=true) ─
   useEffect(() => {
     let isMounted = true;
-    fetch(`${API_ENDPOINTS.categories}?hasImageOrInStock=true`)
+    fetch(`${API_ENDPOINTS.categories}?hasImageOrInStock=true&inStock=true`)
       .then(res => res.json())
       .then(data => {
         if (isMounted && Array.isArray(data?.categories)) {
@@ -561,8 +642,10 @@ export default function CategoryCatalogScreen({
       );
     }
 
-    // 3. Brand filter
-    if (selectedBrand) {
+    // 3. Brand filter (supports multi-select checkboxes)
+    if (selectedBrands.length > 0) {
+      result = result.filter(p => p.brand && selectedBrands.includes(p.brand.trim()));
+    } else if (selectedBrand) {
       result = result.filter(p => p.brand?.trim() === selectedBrand);
     }
 
@@ -590,16 +673,11 @@ export default function CategoryCatalogScreen({
 
     if (onSaleOnly) {
       result = result.filter(p => {
-        const retail = parseFloat(p.retail_price || '0');
-        const discount =
-          p.discounted_price !== undefined && p.discounted_price !== null
-            ? parseFloat(String(p.discounted_price))
-            : 0;
-        return (
-          p.on_sale === 1 ||
-          p.on_sale === true ||
-          (!isNaN(discount) && discount > 0 && discount < retail)
-        );
+        const hasDiscount =
+          p.discounted_price !== undefined &&
+          p.discounted_price !== null &&
+          String(p.discounted_price).trim() !== '';
+        return (p.on_sale === 1 || p.on_sale === true) && hasDiscount;
       });
     }
 
@@ -617,28 +695,38 @@ export default function CategoryCatalogScreen({
     }
 
     return result;
-  }, [products, searchQuery, selectedStrain, selectedBrand, selectedPriceRange, minPrice, maxPrice, onSaleOnly, sortBy]);
+  }, [products, searchQuery, selectedStrain, selectedBrand, selectedBrands, selectedPriceRange, minPrice, maxPrice, onSaleOnly, sortBy]);
 
   // Active filters count
   const activeFiltersCount = useMemo(() => {
     let count = 0;
-    if (selectedCategory.id !== 'all') count++;
+    if (selectedCategoryIds.length > 0) count += selectedCategoryIds.length;
+    else if (selectedCategory.id !== 'all') count++;
     if (selectedStrain) count++;
-    if (selectedBrand) count++;
+    if (selectedBrands.length > 0) count += selectedBrands.length;
+    else if (selectedBrand) count++;
     if (selectedPriceRange !== 'all' || minPrice.trim() !== '' || maxPrice.trim() !== '') count++;
     if (onSaleOnly) count++;
+    if (isCannabisScreen && (selectedWeights.length > 0 || minWeight.trim() !== '' || maxWeight.trim() !== '')) {
+      count += selectedWeights.length + (minWeight.trim() !== '' || maxWeight.trim() !== '' ? 1 : 0);
+    }
     if (sortBy !== 'default') count++;
     return count;
-  }, [selectedCategory, selectedStrain, selectedBrand, selectedPriceRange, minPrice, maxPrice, onSaleOnly, sortBy]);
+  }, [selectedCategory, selectedCategoryIds, selectedStrain, selectedBrand, selectedBrands, selectedPriceRange, minPrice, maxPrice, onSaleOnly, isCannabisScreen, selectedWeights, minWeight, maxWeight, sortBy]);
 
   const handleResetFilters = () => {
     setSelectedCategory(allCategoryItem);
+    setSelectedCategoryIds([]);
     setSelectedStrain(null);
     setSelectedBrand(null);
+    setSelectedBrands([]);
     setSelectedPriceRange('all');
     setMinPrice('');
     setMaxPrice('');
     setOnSaleOnly(false);
+    setSelectedWeights([]);
+    setMinWeight('');
+    setMaxWeight('');
     setSortBy('default');
     setBrandSearchQuery('');
   };
@@ -734,6 +822,47 @@ export default function CategoryCatalogScreen({
               <Text style={[styles.strainText, strainTextStyle]}>{strain}</Text>
             </View>
           ) : null}
+
+          {/* Sale Badge */}
+          {(() => {
+            const rawDiscount =
+              item.discounted_price !== undefined && item.discounted_price !== null
+                ? parseFloat(String(item.discounted_price))
+                : NaN;
+            const isItemOnSale =
+              (item.on_sale === 1 || item.on_sale === true) &&
+              item.discounted_price !== undefined &&
+              item.discounted_price !== null &&
+              String(item.discounted_price).trim() !== '';
+            if (!isItemOnSale) return null;
+            const discountPct =
+              !isNaN(rawDiscount) && priceNum > 0 && rawDiscount < priceNum
+                ? Math.round(((priceNum - rawDiscount) / priceNum) * 100)
+                : 0;
+            return (
+              <View
+                style={{
+                  position: 'absolute',
+                  top: showStrainBadge ? 32 : 8,
+                  left: 8,
+                  backgroundColor: '#E11D48',
+                  paddingHorizontal: 7,
+                  paddingVertical: 3,
+                  borderRadius: 999,
+                  zIndex: 5,
+                }}>
+                <Text
+                  style={{
+                    color: '#FFFFFF',
+                    fontSize: 9,
+                    fontWeight: '800',
+                    letterSpacing: 0.3,
+                  }}>
+                  {discountPct > 0 ? `SALE -${discountPct}%` : 'SALE'}
+                </Text>
+              </View>
+            );
+          })()}
 
           {/* Top-Right: Stock badge if low stock */}
           {rawQty <= 0 ? (
@@ -943,7 +1072,14 @@ export default function CategoryCatalogScreen({
           <View />
         )}
         <Text style={styles.productCountText}>
-          {activeFiltersCount > 0 || searchQuery.trim()
+          {selectedStrain ||
+          selectedBrand ||
+          selectedBrands.length > 0 ||
+          selectedPriceRange !== 'all' ||
+          minPrice.trim() !== '' ||
+          maxPrice.trim() !== '' ||
+          onSaleOnly ||
+          searchQuery.trim()
             ? filteredProducts.length
             : totalCount || filteredProducts.length}{' '}
           products
@@ -1296,8 +1432,26 @@ export default function CategoryCatalogScreen({
                     ]}>
                     Brand
                   </Text>
-                  {selectedBrand !== null && <View style={styles.tabActiveDot} />}
+                  {selectedBrand !== null || selectedBrands.length > 0 ? <View style={styles.tabActiveDot} /> : null}
                 </TouchableOpacity>
+
+                {isCannabisScreen && (
+                  <TouchableOpacity
+                    style={[
+                      styles.filterTabItem,
+                      activeFilterTab === 'weight' && styles.filterTabItemActive,
+                    ]}
+                    onPress={() => setActiveFilterTab('weight')}>
+                    <Text
+                      style={[
+                        styles.filterTabLabel,
+                        activeFilterTab === 'weight' && styles.filterTabLabelActive,
+                      ]}>
+                      Weights
+                    </Text>
+                    {selectedWeights.length > 0 && <View style={styles.tabActiveDot} />}
+                  </TouchableOpacity>
+                )}
               </View>
 
               {/* Right Side: Options Pane */}
@@ -1309,7 +1463,40 @@ export default function CategoryCatalogScreen({
                     contentContainerStyle={styles.filterOptionsScroll}>
                     <Text style={styles.sectionHeader}>Categories</Text>
                     {fullCategoryList.map(cat => {
-                      const isSelected = selectedCategory.id === cat.id;
+                      const isAll = cat.id === 'all';
+                      const isSelected = isAll
+                        ? selectedCategoryIds.length === 0 && selectedCategory.id === 'all'
+                        : selectedCategoryIds.includes(cat.id) || selectedCategory.id === cat.id;
+                      const toggleCategory = () => {
+                        if (isAll) {
+                          setSelectedCategoryIds([]);
+                          setSelectedCategory(allCategoryItem);
+                          fetchProducts(allCategoryBackendQuery, false, searchQuery);
+                          return;
+                        }
+                        const currentIds =
+                          selectedCategoryIds.length > 0
+                            ? selectedCategoryIds
+                            : selectedCategory.id !== 'all'
+                            ? [selectedCategory.id]
+                            : [];
+                        const nextIds = currentIds.includes(cat.id)
+                          ? currentIds.filter(id => id !== cat.id)
+                          : [...currentIds, cat.id];
+                        setSelectedCategoryIds(nextIds);
+                        if (nextIds.length === 0) {
+                          setSelectedCategory(allCategoryItem);
+                          fetchProducts(allCategoryBackendQuery, false, searchQuery);
+                        } else {
+                          const nextCats = fullCategoryList.filter(c => nextIds.includes(c.id));
+                          setSelectedCategory(nextCats[0]);
+                          fetchProducts(
+                            nextCats.map(c => c.backendName).join(','),
+                            false,
+                            searchQuery,
+                          );
+                        }
+                      };
                       return (
                         <TouchableOpacity
                           key={cat.id}
@@ -1317,7 +1504,7 @@ export default function CategoryCatalogScreen({
                             styles.optionRow,
                             isSelected && styles.optionRowSelected,
                           ]}
-                          onPress={() => setSelectedCategory(cat)}
+                          onPress={toggleCategory}
                           activeOpacity={0.7}>
                           <Text
                             style={[
@@ -1329,10 +1516,10 @@ export default function CategoryCatalogScreen({
                           </Text>
                           <View
                             style={[
-                              styles.radioCircle,
-                              isSelected && styles.radioCircleSelected,
+                              styles.checkboxBox,
+                              isSelected && styles.checkboxBoxChecked,
                             ]}>
-                            {isSelected && <View style={styles.radioDot} />}
+                            {isSelected && <Check size={13} color="#FFFFFF" strokeWidth={3} />}
                           </View>
                         </TouchableOpacity>
                       );
@@ -1521,23 +1708,28 @@ export default function CategoryCatalogScreen({
                       <TouchableOpacity
                         style={[
                           styles.optionRow,
-                          selectedBrand === null && styles.optionRowSelected,
+                          selectedBrands.length === 0 && styles.optionRowSelected,
                         ]}
-                        onPress={() => setSelectedBrand(null)}
+                        onPress={() => {
+                          setSelectedBrands([]);
+                          setSelectedBrand(null);
+                        }}
                         activeOpacity={0.7}>
                         <Text
                           style={[
                             styles.optionLabel,
-                            selectedBrand === null && styles.optionLabelSelected,
+                            selectedBrands.length === 0 && styles.optionLabelSelected,
                           ]}>
                           All Brands
                         </Text>
                         <View
                           style={[
-                            styles.radioCircle,
-                            selectedBrand === null && styles.radioCircleSelected,
+                            styles.checkboxBox,
+                            selectedBrands.length === 0 && styles.checkboxBoxChecked,
                           ]}>
-                          {selectedBrand === null && <View style={styles.radioDot} />}
+                          {selectedBrands.length === 0 && (
+                            <Check size={13} color="#FFFFFF" strokeWidth={3} />
+                          )}
                         </View>
                       </TouchableOpacity>
 
@@ -1547,7 +1739,7 @@ export default function CategoryCatalogScreen({
                         </View>
                       ) : (
                         filteredBrandsList.map(brandName => {
-                          const isSelected = selectedBrand === brandName;
+                          const isSelected = selectedBrands.includes(brandName);
                           return (
                             <TouchableOpacity
                               key={brandName}
@@ -1555,7 +1747,14 @@ export default function CategoryCatalogScreen({
                                 styles.optionRow,
                                 isSelected && styles.optionRowSelected,
                               ]}
-                              onPress={() => setSelectedBrand(isSelected ? null : brandName)}
+                              onPress={() => {
+                                setSelectedBrand(null);
+                                setSelectedBrands(prev =>
+                                  prev.includes(brandName)
+                                    ? prev.filter(b => b !== brandName)
+                                    : [...prev, brandName],
+                                );
+                              }}
                               activeOpacity={0.7}>
                               <Text
                                 style={[
@@ -1567,10 +1766,12 @@ export default function CategoryCatalogScreen({
                               </Text>
                               <View
                                 style={[
-                                  styles.radioCircle,
-                                  isSelected && styles.radioCircleSelected,
+                                  styles.checkboxBox,
+                                  isSelected && styles.checkboxBoxChecked,
                                 ]}>
-                                {isSelected && <View style={styles.radioDot} />}
+                                {isSelected && (
+                                  <Check size={13} color="#FFFFFF" strokeWidth={3} />
+                                )}
                               </View>
                             </TouchableOpacity>
                           );
@@ -1578,6 +1779,108 @@ export default function CategoryCatalogScreen({
                       )}
                     </ScrollView>
                   </View>
+                )}
+
+                {/* WEIGHTS TAB CONTENT (Cannabis only) */}
+                {activeFilterTab === 'weight' && isCannabisScreen && (
+                  <ScrollView
+                    showsVerticalScrollIndicator={false}
+                    contentContainerStyle={styles.filterOptionsScroll}>
+                    <Text style={styles.sectionHeader}>Weights (g)</Text>
+                    <View style={styles.priceInputsRow}>
+                      <View style={styles.priceInputWrap}>
+                        <Text style={styles.priceInputLabel}>Min (g)</Text>
+                        <TextInput
+                          style={styles.priceInputBox}
+                          value={minWeight}
+                          onChangeText={setMinWeight}
+                          placeholder="0"
+                          placeholderTextColor="#94A3B8"
+                          keyboardType="decimal-pad"
+                        />
+                      </View>
+                      <View style={styles.priceInputWrap}>
+                        <Text style={styles.priceInputLabel}>Max (g)</Text>
+                        <TextInput
+                          style={styles.priceInputBox}
+                          value={maxWeight}
+                          onChangeText={setMaxWeight}
+                          placeholder="28"
+                          placeholderTextColor="#94A3B8"
+                          keyboardType="decimal-pad"
+                        />
+                      </View>
+                    </View>
+                    <TouchableOpacity
+                      style={[
+                        styles.optionRow,
+                        selectedWeights.length === 0 && styles.optionRowSelected,
+                      ]}
+                      onPress={() => setSelectedWeights([])}
+                      activeOpacity={0.7}>
+                      <Text
+                        style={[
+                          styles.optionLabel,
+                          selectedWeights.length === 0 && styles.optionLabelSelected,
+                        ]}>
+                        All Weights
+                      </Text>
+                      <View
+                        style={[
+                          styles.checkboxBox,
+                          selectedWeights.length === 0 && styles.checkboxBoxChecked,
+                        ]}>
+                        {selectedWeights.length === 0 && (
+                          <Check size={13} color="#FFFFFF" strokeWidth={3} />
+                        )}
+                      </View>
+                    </TouchableOpacity>
+
+                    {weightsLoading ? (
+                      <View style={{ paddingVertical: 20, alignItems: 'center' }}>
+                        <ActivityIndicator size="small" color="#0166dc" />
+                      </View>
+                    ) : availableWeights.length === 0 ? (
+                      <Text style={{ color: '#64748B', fontSize: 13, paddingVertical: 16, textAlign: 'center' }}>No weights available</Text>
+                    ) : (
+                      availableWeights.map(weightVal => {
+                        const isSelected = selectedWeights.includes(weightVal);
+                        return (
+                          <TouchableOpacity
+                            key={String(weightVal)}
+                            style={[
+                              styles.optionRow,
+                              isSelected && styles.optionRowSelected,
+                            ]}
+                            onPress={() => {
+                              setSelectedWeights(prev =>
+                                prev.includes(weightVal)
+                                  ? prev.filter(w => w !== weightVal)
+                                  : [...prev, weightVal],
+                              );
+                            }}
+                            activeOpacity={0.7}>
+                            <Text
+                              style={[
+                                styles.optionLabel,
+                                isSelected && styles.optionLabelSelected,
+                              ]}>
+                              {weightVal}g
+                            </Text>
+                            <View
+                              style={[
+                                styles.checkboxBox,
+                                isSelected && styles.checkboxBoxChecked,
+                              ]}>
+                              {isSelected && (
+                                <Check size={13} color="#FFFFFF" strokeWidth={3} />
+                              )}
+                            </View>
+                          </TouchableOpacity>
+                        );
+                      })
+                    )}
+                  </ScrollView>
                 )}
               </View>
             </View>
