@@ -789,7 +789,7 @@ const MenuScreen = () => {
                 <TouchableOpacity
                   style={styles.groupedMenuRow}
                   onPress={() => (item.onPress ? item.onPress() : item.page && setActivePage(item.page))}
-                  activeOpacity={0.7}>
+                  activeOpacity={1}>
                   <View style={styles.groupedIconTile}>
                     <Icon size={19} color="#0166dc" strokeWidth={2.2} />
                   </View>
@@ -813,7 +813,7 @@ const MenuScreen = () => {
             style={styles.groupedMenuRow}
             onPress={() => (updateRequired ? performUpdate() : checkForUpdates(true))}
             disabled={updateStatus === 'checking'}
-            activeOpacity={0.7}>
+            activeOpacity={1}>
             <View style={styles.groupedIconTile}>
               <Smartphone size={19} color="#0166dc" strokeWidth={2.2} />
             </View>
@@ -824,7 +824,7 @@ const MenuScreen = () => {
               <Text style={styles.groupedRowDesc} numberOfLines={1}>
                 {updateStatus === 'checking'
                   ? 'Checking for updates...'
-                  : `v${cleanCurrentVersion} • Current: 01.23.12`}
+                  : `v${cleanCurrentVersion} • Current: 01.24.12`}
               </Text>
             </View>
             <View

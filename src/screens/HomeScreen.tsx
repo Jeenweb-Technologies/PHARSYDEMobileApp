@@ -34,6 +34,7 @@ import {
   Leaf,
   SlidersHorizontal,
   RotateCcw,
+  ImageOff,
 } from 'lucide-react-native';
 import {
   useProductStore,
@@ -1238,7 +1239,8 @@ const HomeScreen = () => {
             />
           ) : (
             <View style={styles.noImage}>
-              <Text style={styles.noImageText}>🌿</Text>
+              <ImageOff size={24} color='#0166dc' strokeWidth={1.6} style={{ marginBottom: 4 }} />
+              <Text style={styles.noImageText}>Image not available</Text>
             </View>
           )}
 
@@ -1519,13 +1521,23 @@ const HomeScreen = () => {
         </ScrollView>
       ) : (
         <FlatList
-          data={[]}
+          data={searchText.trim().length > 0 ? filteredProducts : []}
           keyExtractor={item => item.pk || item.sku || item.product_name}
           numColumns={2}
           columnWrapperStyle={styles.columnWrapper}
           contentContainerStyle={styles.listContent}
           showsVerticalScrollIndicator={false}
           ListHeaderComponent={renderHeader}
+          ListEmptyComponent={
+            searchText.trim().length > 0 && !isSearchActive ? (
+              <View style={{ alignItems: 'center', justifyContent: 'center', paddingVertical: 60 }}>
+                <Text style={{ fontSize: 40, marginBottom: 8 }}>📦</Text>
+                <Text style={{ fontSize: 16, fontWeight: '700', color: '#334155' }}>
+                  No products found
+                </Text>
+              </View>
+            ) : null
+          }
           renderItem={renderProductItem}
           refreshing={isRefreshing}
           onRefresh={handleRefresh}
@@ -2546,7 +2558,11 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   noImageText: {
-    fontSize: 32,
+    fontSize: 12,
+    fontWeight: '600',
+    color: '#94A3B8',
+    textAlign: 'center',
+    paddingHorizontal: 8,
   },
 
   // 1 & 2) Highlighted Strain Badges: Indica = Blue, Hybrid = Black, Sativa = Red

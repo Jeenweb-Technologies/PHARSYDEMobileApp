@@ -27,6 +27,7 @@ import {
   SlidersHorizontal,
   RotateCcw,
   Scale,
+  ImageOff,
 } from 'lucide-react-native';
 import Svg, { Defs, RadialGradient, Stop, Circle } from 'react-native-svg';
 import { BASE_URL, API_ENDPOINTS, resolveImageUrl } from '../config/api';
@@ -368,6 +369,10 @@ export default function CategoryCatalogScreen({
           .map((w: any) => Number(w))
           .filter((n: number) => Number.isFinite(n) && n >= 0);
         setAvailableWeights(numeric);
+        setSelectedWeights(prev => {
+          const filtered = prev.filter(w => numeric.includes(w));
+          return filtered.length !== prev.length ? filtered : prev;
+        });
       })
       .catch(() => {
         if (isMounted) setAvailableWeights([]);
@@ -405,8 +410,10 @@ export default function CategoryCatalogScreen({
   };
 
   // ── Reset Filters when navigating away or switching main tab ─
+  const flatListRef = React.useRef<FlatList<Product>>(null);
   useFocusEffect(
     useCallback(() => {
+      flatListRef.current?.scrollToOffset({ offset: 0, animated: false });
       if (bannerPlacement) {
         setBannerRefreshTrigger(prev => prev + 1);
       }
@@ -426,6 +433,11 @@ export default function CategoryCatalogScreen({
   const [isSearchPending, setIsSearchPending] = useState(false);
 
   useEffect(() => {
+    if (searchQuery.trim() === '') {
+      setDebouncedSearchQuery('');
+      setIsSearchPending(false);
+      return;
+    }
     if (searchQuery.trim() !== debouncedSearchQuery.trim()) {
       setIsSearchPending(true);
     }
@@ -436,11 +448,13 @@ export default function CategoryCatalogScreen({
   }, [searchQuery, debouncedSearchQuery]);
 
   // ── Fetch products from backend ──────────────────────────────
+  const fetchRequestIdRef = React.useRef(0);
   const fetchProducts = useCallback(async (
     backendCategory: string,
     isRefresh = false,
     search?: string,
   ) => {
+    const requestId = ++fetchRequestIdRef.current;
     const isSearchQuery = Boolean(search && search.trim());
     if (isSearchQuery) {
       setIsSearchPending(true);
@@ -485,15 +499,19 @@ export default function CategoryCatalogScreen({
         : Array.isArray(json?.data)
         ? json.data
         : [];
+      if (requestId !== fetchRequestIdRef.current) return;
       console.log('total product count', title, json?.total ?? list.length, `(loaded: ${list.length})`);
       setTotalCount(Number(json?.total ?? list.length));
       setProducts(list);
     } catch (err) {
+      if (requestId !== fetchRequestIdRef.current) return;
       console.warn(`Failed to fetch products for ${title}:`, err);
     } finally {
-      setIsLoading(false);
-      setIsRefreshing(false);
-      setIsSearchPending(false);
+      if (requestId === fetchRequestIdRef.current) {
+        setIsLoading(false);
+        setIsRefreshing(false);
+        setIsSearchPending(false);
+      }
     }
   }, [title, onSaleOnly, isCannabisScreen, selectedWeights, minWeight, maxWeight]);
 
@@ -811,7 +829,8 @@ export default function CategoryCatalogScreen({
             />
           ) : (
             <View style={styles.noImage}>
-              <Text style={styles.noImageText}>🌿</Text>
+              <ImageOff size={24} color='#0166dc' strokeWidth={1.6} style={{ marginBottom: 4 }} />
+              <Text style={styles.noImageText}>Image not available</Text>
             </View>
           )}
 
@@ -1163,6 +1182,7 @@ export default function CategoryCatalogScreen({
         </ScrollView>
       ) : (
         <FlatList
+          ref={flatListRef}
           data={filteredProducts}
           keyExtractor={item => item.pk || item.sku || item.product_name}
           renderItem={renderProductItem}
@@ -1178,12 +1198,14 @@ export default function CategoryCatalogScreen({
           keyboardShouldPersistTaps="handled"
           ListHeaderComponent={renderScrollHeader()}
           ListEmptyComponent={
-            isSearchActive ? (
+            isSearchActive || isLoading ? (
               <View style={styles.searchSkeletonWrapper}>
                 <View style={styles.searchLoadingHeader}>
                   <ActivityIndicator size="small" color="#0166dc" />
                   <Text style={styles.searchLoadingText}>
-                    Searching for "{searchQuery.trim()}"...
+                    {searchQuery.trim()
+                      ? `Searching for "${searchQuery.trim()}"...`
+                      : 'Loading products...'}
                   </Text>
                 </View>
                 <View style={styles.productRow}>
@@ -1197,18 +1219,21 @@ export default function CategoryCatalogScreen({
               </View>
             ) : (
               <View style={styles.emptyContainer}>
-                <Text style={styles.emptyEmoji}>🌿</Text>
+                <Text style={styles.emptyEmoji}>📦</Text>
                 <Text style={styles.emptyTitle}>No Products Found</Text>
                 <Text style={styles.emptySub}>
                   {searchQuery || activeFiltersCount > 0
-                    ? `No items match "${searchQuery.trim()}" or selected filters.`
+                    ? `No items match" or selected filters.`
                     : 'No items currently available in this category.'}
                 </Text>
                 {(searchQuery || activeFiltersCount > 0) && (
                   <TouchableOpacity
                     style={styles.clearFiltersBtn}
                     onPress={() => {
+                      setIsLoading(true);
                       setSearchQuery('');
+                      setDebouncedSearchQuery('');
+                      setIsSearchPending(false);
                       handleResetFilters();
                     }}>
                     <Text style={styles.clearFiltersText}>Clear All Filters</Text>
@@ -2140,7 +2165,7 @@ const styles = StyleSheet.create({
   productsListContent: {
     paddingHorizontal: HORIZONTAL_PADDING,
     paddingTop: 10,
-    paddingBottom: 30,
+    paddingBottom: 120,
   },
   productRow: {
     flexDirection: 'row',
@@ -2180,7 +2205,11 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   noImageText: {
-    fontSize: 32,
+    fontSize: 12,
+    fontWeight: '600',
+    color: '#94A3B8',
+    textAlign: 'center',
+    paddingHorizontal: 8,
   },
 
   // 1 & 2) Highlighted Strain Badges: Indica = Blue, Hybrid = Black, Sativa = Red
@@ -2457,7 +2486,7 @@ const styles = StyleSheet.create({
 
   // Empty state
   emptyContainer: {
-    paddingVertical: 60,
+    paddingVertical: 20,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -2790,7 +2819,7 @@ const styles = StyleSheet.create({
 
   // Floating Cannabis Legal Limit Progress Bar
   productsListContentWithBar: {
-    paddingBottom: 110,
+    paddingBottom: 190,
   },
   floatingCannabisBar: {
     position: 'absolute',

@@ -30,6 +30,7 @@ import {
   Check,
   SlidersHorizontal,
   RotateCcw,
+  ImageOff,
 } from 'lucide-react-native';
 import { resolveImageUrl } from '../config/api';
 import { Product } from '../store/productStore';
@@ -386,7 +387,8 @@ export default function CuratedProductsScreen({ type }: CuratedProductsScreenPro
             />
           ) : (
             <View style={styles.noImage}>
-              <Text style={styles.noImageText}>🌿</Text>
+              <ImageOff size={24} color='#0166dc' strokeWidth={1.6} style={{ marginBottom: 4 }} />
+              <Text style={styles.noImageText}>Image not available</Text>
             </View>
           )}
 
@@ -1159,7 +1161,11 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   noImageText: {
-    fontSize: 32,
+    fontSize: 12,
+    fontWeight: '600',
+    color: '#94A3B8',
+    textAlign: 'center',
+    paddingHorizontal: 8,
   },
   strainBadge: {
     position: 'absolute',

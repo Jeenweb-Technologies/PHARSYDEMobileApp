@@ -6,9 +6,58 @@ import {
   House,
   PackageCheck,
   Leaf,
-  Flame,
   User,
 } from 'lucide-react-native';
+import Svg, { Rect, Path } from 'react-native-svg';
+
+function VapeIcon({
+  size = 20,
+  color = '#334155',
+  strokeWidth = 1.7,
+}: {
+  size?: number;
+  color?: string;
+  strokeWidth?: number;
+}) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+      {/* Mouthpiece */}
+      <Path
+        d="M9 5.5V3.5C9 2.94772 9.44772 2.5 10 2.5H14C14.5523 2.5 15 2.94772 15 3.5V5.5"
+        stroke={color}
+        strokeWidth={strokeWidth}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      {/* Device body */}
+      <Rect
+        x="6.5"
+        y="5.5"
+        width="11"
+        height="16"
+        rx="2.5"
+        stroke={color}
+        strokeWidth={strokeWidth}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      {/* Tank / window line */}
+      <Path
+        d="M6.5 10.5H17.5"
+        stroke={color}
+        strokeWidth={strokeWidth}
+        strokeLinecap="round"
+      />
+      {/* Power button / indicator */}
+      <Path
+        d="M12 14.5V17.5"
+        stroke={color}
+        strokeWidth={strokeWidth}
+        strokeLinecap="round"
+      />
+    </Svg>
+  );
+}
 
 import HomeScreen from '../screens/HomeScreen';
 import CannabisScreen from '../screens/CannabisScreen';
@@ -41,22 +90,28 @@ function TabIcon({
         <View style={[styles.tabImageWrapper, focused && styles.tabImageWrapperActive]}>
           <Image
             source={imageSource}
-            style={styles.tabImage}
-            resizeMode="cover"
+            style={[
+              styles.tabImage,
+              { tintColor: focused ? ACTIVE_COLOR : '#334155' },
+            ]}
+            resizeMode="contain"
           />
         </View>
       ) : Icon ? (
         <Icon
-          size={focused ? 20 : 22}
-          color={focused ? '#FFFFFF' : '#334155'}
-          strokeWidth={focused ? 2.4 : 1.9}
+          size={focused ? 19 : 20}
+          color={focused ? ACTIVE_COLOR : '#334155'}
+          strokeWidth={focused ? 2.0 : 1.7}
         />
       ) : null}
-      {focused && (
-        <Text style={styles.pillLabelActive} numberOfLines={2}>
-          {label}
-        </Text>
-      )}
+      <Text
+        style={[
+          styles.pillLabel,
+          focused ? styles.pillLabelActive : styles.pillLabelInactive,
+        ]}
+        numberOfLines={1}>
+        {label}
+      </Text>
     </View>
   );
 }
@@ -69,7 +124,7 @@ const BottomTabNavigator = () => {
     <Tab.Navigator
       screenOptions={{
         headerShown: false,
-        tabBarHideOnKeyboard: true,
+        tabBarHideOnKeyboard: false,
         tabBarStyle: [
           styles.tabBar,
           {
@@ -102,8 +157,8 @@ const BottomTabNavigator = () => {
         options={{
           tabBarIcon: ({ focused }) => (
             <TabIcon
-              Icon={Flame}
-              label="Nicotine Vapes"
+              Icon={VapeIcon}
+              label="Nicotine vapes"
               focused={focused}
             />
           ),
@@ -176,7 +231,7 @@ const styles = StyleSheet.create({
     borderRadius: 999,
     elevation: 16,
     overflow: 'hidden',
-    paddingHorizontal: 10,
+    paddingHorizontal: 4,
     shadowColor: '#0F172A',
     shadowOffset: { width: 0, height: 6 },
     shadowOpacity: 0.12,
@@ -195,39 +250,40 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   tabPill: {
-    flexDirection: 'row',
+    flexDirection: 'column',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 5,
-    paddingHorizontal: 10,
-    paddingVertical: 8,
+    gap: 2,
+    paddingHorizontal: 4,
+    paddingVertical: 6,
     borderRadius: 999,
+    minWidth: 64,
   },
   tabPillActive: {
-    backgroundColor: ACTIVE_COLOR,
-    paddingHorizontal: 14,
-    minWidth: 88,
+    backgroundColor: 'transparent',
+    paddingHorizontal: 4,
+    minWidth: 80,
+  },
+  pillLabel: {
+    fontSize: 8.5,
+    fontWeight: '700',
+    textAlign: 'center',
   },
   pillLabelActive: {
-    fontSize: 10,
+    color: ACTIVE_COLOR,
     fontWeight: '800',
-    color: '#FFFFFF',
-    flexShrink: 0,
+  },
+  pillLabelInactive: {
+    color: MUTED,
   },
   tabImageWrapper: {
-    width: 25,
-    height: 25,
-    borderRadius: 12.5,
-    overflow: 'hidden',
-    backgroundColor: '#F1F5F9',
-    borderWidth: 1.4,
-    borderColor: '#CBD5E1',
+    width: 24,
+    height: 24,
     alignItems: 'center',
     justifyContent: 'center',
   },
   tabImageWrapperActive: {
-    borderColor: ACTIVE_COLOR,
-    backgroundColor: '#DBEAFE',
+    backgroundColor: 'transparent',
   },
   tabImage: {
     width: '100%',

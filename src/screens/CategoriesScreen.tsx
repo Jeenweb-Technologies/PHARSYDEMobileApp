@@ -31,6 +31,7 @@ import {
   SlidersHorizontal,
   ChevronLeft,
   ChevronRight,
+  ImageOff,
 } from 'lucide-react-native';
 import { API_ENDPOINTS, resolveImageUrl } from '../config/api';
 import { Product, useProductStore } from '../store/productStore';
@@ -410,7 +411,8 @@ const CategoriesScreen = ({ navigation: propNavigation }: CategoriesScreenProps)
             />
           ) : (
             <View style={styles.noImage}>
-              <Text style={styles.noImageText}>🌿</Text>
+              <ImageOff size={24} color='#0166dc' strokeWidth={1.6} style={{ marginBottom: 4 }} />
+              <Text style={styles.noImageText}>Image not available</Text>
             </View>
           )}
 
@@ -651,11 +653,11 @@ const CategoriesScreen = ({ navigation: propNavigation }: CategoriesScreenProps)
                   </View>
                 ) : (
                   <View style={styles.emptyContainer}>
-                    <Text style={styles.emptyEmoji}>🌿</Text>
+                    <Text style={styles.emptyEmoji}>📦</Text>
                     <Text style={styles.emptyTitle}>No Products Found</Text>
                     <Text style={styles.emptySub}>
                       {searchQuery
-                        ? `No items match "${searchQuery.trim()}"`
+                        ? `No items match`
                         : 'No items currently in this category'}
                     </Text>
                     {searchQuery ? (
@@ -945,7 +947,11 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   noImageText: {
-    fontSize: 28,
+    fontSize: 12,
+    fontWeight: '600',
+    color: '#94A3B8',
+    textAlign: 'center',
+    paddingHorizontal: 8,
   },
 
   // 1 & 2) Highlighted Strain Badges: Indica = Blue, Hybrid = Black, Sativa = Red
@@ -1213,7 +1219,7 @@ const styles = StyleSheet.create({
   emptyContainer: {
     alignItems: 'center',
     justifyContent: 'center',
-    paddingVertical: 40,
+    paddingVertical: 35,
     paddingHorizontal: 16,
   },
   emptyEmoji: {
