@@ -79,7 +79,6 @@ const MenuScreen = () => {
   const [isSubjectOpen, setIsSubjectOpen] = React.useState(false);
 
   // Curated Collections (New Arrivals & Best Sellers)
-  const openCuratedModal = useCuratedStore(state => state.openCuratedModal);
   const newArrivals = useCuratedStore(state => state.newArrivals);
   const bestSellers = useCuratedStore(state => state.bestSellers);
 
@@ -824,7 +823,7 @@ const MenuScreen = () => {
               <Text style={styles.groupedRowDesc} numberOfLines={1}>
                 {updateStatus === 'checking'
                   ? 'Checking for updates...'
-                  : `v${cleanCurrentVersion} • Current: 01.24.12`}
+                  : `v${cleanCurrentVersion} • Current: 01.25.12`}
               </Text>
             </View>
             <View

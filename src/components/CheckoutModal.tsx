@@ -42,6 +42,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import {
   ShieldCheck,
+  ShieldAlert,
   CheckCircle2,
   Lock,
   Mail,
@@ -127,6 +128,12 @@ export default function CheckoutModal() {
   const { items, totalPrice, promoDiscount, clearCart, openCart, updateQuantity, removeFromCart } =
     useCartStore();
   const { user: customerUser, isLoggedIn: isCustomerLoggedIn, openProfile } = useProfileStore();
+
+  // Multi-step checkout state (matching Web CheckoutPage.jsx)
+  const [currentStep, setCurrentStep] = useState<1 | 2 | 3 | 4>(1);
+  const [maxReachedStep, setMaxReachedStep] = useState<number>(1);
+  const [isConfirmModalOpen, setIsConfirmModalOpen] = useState<boolean>(false);
+  const [confirmCancelledAck, setConfirmCancelledAck] = useState<boolean>(false);
 
   // Test Card Form State for Stage 2 (Moneris Sandbox)
   const [cardNumber, setCardNumber] = useState('4242 4242 4242 4242');
@@ -422,6 +429,16 @@ export default function CheckoutModal() {
     }
   }, [formData.firstName, formData.lastName]);
 
+  // Reset step state when modal opens/closes
+  useEffect(() => {
+    if (!isOpen) {
+      setCurrentStep(1);
+      setMaxReachedStep(1);
+      setIsConfirmModalOpen(false);
+      setConfirmCancelledAck(false);
+    }
+  }, [isOpen]);
+
   // Auto-close checkout modal when cart becomes empty during checkout form
   useEffect(() => {
     if (isOpen && stage === 'checkout' && cartList.length === 0) {
@@ -431,7 +448,71 @@ export default function CheckoutModal() {
 
   if (!isOpen) return null;
 
-  // ── Stage 1: Proceed to Moneris Preload ──────────────────────────────────
+  const CHECKOUT_STEPS = [
+    { id: 1 as const, label: 'Delivery', icon: Truck },
+    { id: 2 as const, label: 'Contact', icon: User },
+    { id: 3 as const, label: 'Age & ID', icon: ShieldCheck },
+    { id: 4 as const, label: 'Pay', icon: CreditCard },
+  ];
+
+  const handleNextStep = () => {
+    const nextErrors: Record<string, string> = {};
+
+    if (currentStep === 1) {
+      if (formData.fulfillmentType === 'delivery') {
+        if (!formData.address?.trim()) nextErrors.address = 'Street address is required';
+        if (!formData.city?.trim()) nextErrors.city = 'City is required';
+        if (!formData.postalCode?.trim()) nextErrors.postalCode = 'Postal code is required';
+        if (Object.keys(nextErrors).length > 0) {
+          useCheckoutStore.setState({ errors: nextErrors });
+          return;
+        }
+      }
+      useCheckoutStore.setState({ errors: {} });
+      setCurrentStep(2);
+      setMaxReachedStep(prev => Math.max(prev, 2));
+      return;
+    }
+
+    if (currentStep === 2) {
+      const fn = (formData.firstName || '').trim();
+      const ln = (formData.lastName || '').trim();
+      const em = (formData.email || '').trim();
+      const ph = (formData.phone || '').trim();
+      if (!fn) nextErrors.firstName = 'First name is required';
+      if (!ln) nextErrors.lastName = 'Last name is required';
+      if (!em || !em.includes('@')) nextErrors.email = 'Valid email is required';
+      if (!ph) nextErrors.phone = 'Phone number is required';
+      if (Object.keys(nextErrors).length > 0) {
+        useCheckoutStore.setState({ errors: nextErrors });
+        return;
+      }
+      useCheckoutStore.setState({ errors: {} });
+      setCurrentStep(3);
+      setMaxReachedStep(prev => Math.max(prev, 3));
+      return;
+    }
+
+    if (currentStep === 3) {
+      if (!formData.ageConsent) nextErrors.ageConsent = 'Please confirm you are 19+ years old';
+      if (!formData.idConsent) nextErrors.idConsent = 'Please acknowledge photo ID inspection';
+      if (Object.keys(nextErrors).length > 0) {
+        useCheckoutStore.setState({ errors: nextErrors });
+        return;
+      }
+      useCheckoutStore.setState({ errors: {} });
+      setCurrentStep(4);
+      setMaxReachedStep(prev => Math.max(prev, 4));
+    }
+  };
+
+  const handlePrevStep = () => {
+    if (currentStep > 1) {
+      setCurrentStep((currentStep - 1) as 1 | 2 | 3 | 4);
+    }
+  };
+
+  // ── Stage 1: Proceed to Confirm Order Modal ──────────────────────────────
   const handleProceedToPayment = async () => {
     if (cartList.length === 0) {
       Alert.alert('Cart is Empty', 'Please add items to your cart before proceeding.');
@@ -482,6 +563,17 @@ export default function CheckoutModal() {
       handleTriggerGuestOtp();
       return;
     }
+
+    // Open "Confirm Your Order" modal with non-cancellation acknowledgement (Matches Web ConfirmCheckoutModal.jsx)
+    setConfirmCancelledAck(false);
+    setIsConfirmModalOpen(true);
+  };
+
+  // ── Confirmed in Modal -> Start Moneris Payment ──────────────────────────
+  const handleConfirmOrderSubmit = async () => {
+    if (!confirmCancelledAck) return;
+    setIsConfirmModalOpen(false);
+    const cleanEmail = (formData.email || '').trim().toLowerCase();
 
     // Instant Online Payment (Credit Card / Debit Card) via Moneris Hosted Checkout (Matches Web CheckoutPage.jsx)
     const success = await initiateMonerisPreload(
@@ -581,17 +673,21 @@ export default function CheckoutModal() {
               <Text style={styles.navBtnText}>Return to Review</Text>
             </TouchableOpacity>
           ) : stage === 'checkout' ? (
-            <TouchableOpacity
-              style={styles.navBtn}
-              onPress={() => {
-                closeCheckout();
-                openCart();
-              }}
-              disabled={isSubmitting}
-              hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}>
-              <ArrowLeft size={18} color={TEXT} />
-              <Text style={styles.navBtnText}>Back to Cart</Text>
-            </TouchableOpacity>
+            <>
+              <TouchableOpacity
+                style={styles.navBtn}
+                onPress={() => {
+                  closeCheckout();
+                  openCart();
+                }}
+                disabled={isSubmitting}
+                hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}>
+                <ArrowLeft size={18} color={TEXT} />
+                <Text style={styles.navBtnText}>Back to Cart</Text>
+              </TouchableOpacity>
+              <Text style={{ fontSize: 16, fontWeight: '800', color: TEXT }}>Checkout</Text>
+              <View style={{ width: 92 }} />
+            </>
           ) : (
             <View style={styles.emptyNavPlaceholder} />
           )}
@@ -610,10 +706,57 @@ export default function CheckoutModal() {
              ══════════════════════════════════════════════════════════ */}
           {stage === 'checkout' && (
             <View style={styles.stageContainer}>
-              {/* Header */}
-              <View style={styles.pageHeader}>
-                <Text style={styles.badgeSubtitle}>SECURE TRANSACTION</Text>
-                <Text style={styles.pageTitle}>CHECKOUT</Text>
+              {/* 4-Step Progress Bar (Matches Web CheckoutPage.jsx) */}
+              <View style={styles.stepperCard}>
+                {CHECKOUT_STEPS.map((step, idx) => {
+                  const Icon = step.icon;
+                  const isActive = currentStep === step.id;
+                  const isCompleted = currentStep > step.id;
+                  const canJump = step.id <= maxReachedStep;
+                  return (
+                    <React.Fragment key={step.id}>
+                      <TouchableOpacity
+                        style={styles.stepperItem}
+                        disabled={!canJump}
+                        onPress={() => canJump && setCurrentStep(step.id)}
+                        activeOpacity={0.75}>
+                        <View
+                          style={[
+                            styles.stepperCircle,
+                            isActive && styles.stepperCircleActive,
+                            isCompleted && styles.stepperCircleDone,
+                          ]}>
+                          {isCompleted ? (
+                            <Check size={14} color="#FFFFFF" strokeWidth={3} />
+                          ) : (
+                            <Icon
+                              size={14}
+                              color={isActive ? '#FFFFFF' : '#64748B'}
+                              strokeWidth={2.2}
+                            />
+                          )}
+                        </View>
+                        <Text
+                          style={[
+                            styles.stepperLabel,
+                            isActive && styles.stepperLabelActive,
+                            isCompleted && styles.stepperLabelDone,
+                          ]}
+                          numberOfLines={1}>
+                          {step.label}
+                        </Text>
+                      </TouchableOpacity>
+                      {idx < CHECKOUT_STEPS.length - 1 && (
+                        <View
+                          style={[
+                            styles.stepperConnector,
+                            currentStep > step.id && styles.stepperConnectorDone,
+                          ]}
+                        />
+                      )}
+                    </React.Fragment>
+                  );
+                })}
               </View>
 
               {/* Member Sign In Callout if Guest (Matches Web CheckoutPage.jsx lines 448-467) */}
@@ -647,11 +790,11 @@ export default function CheckoutModal() {
                 </View>
               )}
 
-              {/* Step 1: 1. Age & Eligibility Compliance */}
+              {/* Step 3: Age & Eligibility Compliance (Shown on Step 3) */}
+              {currentStep === 3 && (
               <View style={styles.sectionCard}>
                 <View style={styles.sectionHeaderRow}>
-                  {/* <ShieldCheck size={20} color="#EA580C" /> */}
-                  <Text style={styles.sectionTitle}>1. Age & Eligibility Compliance</Text>
+                  <Text style={styles.sectionTitle}>3. Age &amp; Eligibility Compliance</Text>
                 </View>
 
                 {/* Consent 1: 19+ age */}
@@ -700,8 +843,10 @@ export default function CheckoutModal() {
                   <Text style={styles.fieldErrorText}>{errors.idConsent}</Text>
                 ) : null}
               </View>
+              )}
 
-              {/* Step 2: 2. Customer Information */}
+              {/* Step 2: Customer Information (Shown on Step 2) */}
+              {currentStep === 2 && (
               <View style={styles.sectionCard}>
                 <Text style={styles.sectionTitle}>2. Customer Information</Text>
 
@@ -999,10 +1144,12 @@ export default function CheckoutModal() {
                   )}
                 </View>
               </View>
+              )}
 
-              {/* Step 3: 3. Fulfillment Method */}
+              {/* Step 1: Fulfillment Method (Shown on Step 1) */}
+              {currentStep === 1 && (
               <View style={styles.sectionCard}>
-                <Text style={styles.sectionTitle}>3. Fulfillment Method</Text>
+                <Text style={styles.sectionTitle}>1. Fulfillment Method</Text>
 
                 <View style={styles.fulfillmentOptions}>
                   {/* Option: Pickup */}
@@ -1128,8 +1275,11 @@ export default function CheckoutModal() {
                   </View>
                 )}
               </View>
+              )}
 
-              {/* Step 4: 4. Payment Method */}
+              {/* Step 4: Payment Method (Shown on Step 4) */}
+              {currentStep === 4 && (
+              <>
               <View style={styles.sectionCard}>
                 <View style={styles.paymentSectionHeader}>
                   <Text style={styles.sectionTitle}>4. Payment Method</Text>
@@ -1520,6 +1670,33 @@ export default function CheckoutModal() {
                   </View>
                 )}
               </TouchableOpacity>
+              </>
+              )}
+
+              {/* Step 1-3 Back / Continue Navigation Footer */}
+              {currentStep < 4 && (
+                <View style={styles.stepNavFooter}>
+                  {currentStep > 1 ? (
+                    <TouchableOpacity
+                      style={styles.stepBackBtn}
+                      onPress={handlePrevStep}
+                      activeOpacity={0.8}>
+                      <ArrowLeft size={16} color="#334155" strokeWidth={2.2} />
+                      <Text style={styles.stepBackBtnText}>Back</Text>
+                    </TouchableOpacity>
+                  ) : (
+                    <View />
+                  )}
+
+                  <TouchableOpacity
+                    style={styles.stepContinueBtn}
+                    onPress={handleNextStep}
+                    activeOpacity={0.85}>
+                    <Text style={styles.stepContinueBtnText}>Continue</Text>
+                    <ArrowRight size={16} color="#FFFFFF" strokeWidth={2.4} />
+                  </TouchableOpacity>
+                </View>
+              )}
 
               {/* Bottom security reassurance */}
               {/* <View style={styles.bottomTrustRow}>
@@ -1872,6 +2049,131 @@ export default function CheckoutModal() {
       }}
       onClose={() => setIsOtpModalOpen(false)}
     />
+
+    {/* Confirm Your Order Modal (Matches Web ConfirmCheckoutModal.jsx) */}
+    <Modal
+      visible={isConfirmModalOpen}
+      transparent={true}
+      animationType="fade"
+      onRequestClose={() => {
+        if (!isSubmitting) setIsConfirmModalOpen(false);
+      }}>
+      <View style={styles.confirmOverlay}>
+        <View style={styles.confirmCard}>
+          {/* Header */}
+          <View style={styles.confirmHeader}>
+            <View style={styles.confirmHeaderLeft}>
+              <View style={styles.confirmIconBox}>
+                <ShieldAlert size={18} color="#B45309" />
+              </View>
+              <View>
+                <Text style={styles.confirmTitle}>CONFIRM YOUR ORDER</Text>
+                <Text style={styles.confirmSubtitle}>Final review before secure payment</Text>
+              </View>
+            </View>
+            <TouchableOpacity
+              style={styles.confirmCloseBtn}
+              onPress={() => !isSubmitting && setIsConfirmModalOpen(false)}
+              disabled={isSubmitting}
+              hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
+              <X size={18} color="#64748B" />
+            </TouchableOpacity>
+          </View>
+
+          <View style={styles.confirmBody}>
+            {/* Non-cancellation policy warning */}
+            <View style={styles.confirmWarningBox}>
+              <AlertTriangle size={18} color="#D97706" style={{ marginTop: 2 }} />
+              <View style={{ flex: 1 }}>
+                <Text style={styles.confirmWarningTitle}>
+                  Orders Cannot Be Cancelled Once Placed
+                </Text>
+                <Text style={styles.confirmWarningText}>
+                  Once your payment is completed, this order is final and cannot be cancelled, modified, or refunded. Valid 19+ government photo ID is required upon {isPickup ? 'pickup' : 'delivery'}.
+                </Text>
+              </View>
+            </View>
+
+            {/* Compact Order Snapshot */}
+            <View style={styles.confirmSnapshotCard}>
+              <View style={styles.confirmSnapRow}>
+                <Text style={styles.confirmSnapLabel}>Fulfillment</Text>
+                <Text style={styles.confirmSnapValue} numberOfLines={2}>
+                  {isPickup
+                    ? 'Store Pickup — 117 Regent Ave W'
+                    : [formData.address, formData.city, formData.postalCode]
+                        .map(s => String(s || '').trim())
+                        .filter(Boolean)
+                        .join(', ') || 'Winnipeg Delivery'}
+                </Text>
+              </View>
+              <View style={styles.confirmSnapRow}>
+                <Text style={styles.confirmSnapLabel}>Payment</Text>
+                <Text style={styles.confirmSnapValue}>
+                  {formData.paymentMethod === 'debit' ? 'Debit Card' : 'Credit Card'}
+                </Text>
+              </View>
+              <View style={styles.confirmSnapTotalRow}>
+                <Text style={styles.confirmSnapTotalLabel}>
+                  Total Due ({cartList.reduce((acc, i) => acc + i.quantity, 0)} items)
+                </Text>
+                <Text style={styles.confirmSnapTotalValue}>
+                  ${orderTotal.toFixed(2)} CAD
+                </Text>
+              </View>
+            </View>
+
+            {/* Explicit Non-Cancellation Checkbox */}
+            <TouchableOpacity
+              style={[
+                styles.confirmAckBox,
+                confirmCancelledAck && styles.confirmAckBoxActive,
+              ]}
+              onPress={() => setConfirmCancelledAck(prev => !prev)}
+              activeOpacity={0.8}>
+              <View
+                style={[
+                  styles.checkbox,
+                  confirmCancelledAck && styles.checkboxChecked,
+                ]}>
+                {confirmCancelledAck && <Check size={14} color="#FFFFFF" strokeWidth={3} />}
+              </View>
+              <Text style={styles.confirmAckText}>
+                I understand that <Text style={styles.boldText}>once placed, my order cannot be cancelled</Text>.
+              </Text>
+            </TouchableOpacity>
+          </View>
+
+          {/* Footer Buttons */}
+          <View style={styles.confirmFooter}>
+            <TouchableOpacity
+              style={styles.confirmCancelBtn}
+              onPress={() => !isSubmitting && setIsConfirmModalOpen(false)}
+              disabled={isSubmitting}
+              activeOpacity={0.8}>
+              <Text style={styles.confirmCancelBtnText}>Cancel</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={[
+                styles.confirmPayBtn,
+                (!confirmCancelledAck || isSubmitting) && styles.confirmPayBtnDisabled,
+              ]}
+              onPress={handleConfirmOrderSubmit}
+              disabled={!confirmCancelledAck || isSubmitting}
+              activeOpacity={0.85}>
+              {isSubmitting ? (
+                <ActivityIndicator size="small" color="#FFFFFF" />
+              ) : (
+                <>
+                  <Lock size={15} color="#FFFFFF" strokeWidth={2.4} />
+                  <Text style={styles.confirmPayBtnText}>Confirm &amp; Pay</Text>
+                </>
+              )}
+            </TouchableOpacity>
+          </View>
+        </View>
+      </View>
+    </Modal>
   </>
   );
 }
@@ -2064,10 +2366,13 @@ const styles = StyleSheet.create({
   },
   sectionCard: {
     backgroundColor: CARD_BG,
-    borderRadius: 18,
-    borderWidth: 1,
-    borderColor: BORDER,
-    padding: 16,
+    marginHorizontal: -16,
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
+    borderBottomLeftRadius: 0,
+    borderBottomRightRadius: 0,
+    borderWidth: 0,
+    padding: 18,
     gap: 14,
   },
   sectionHeaderRow: {
@@ -3514,6 +3819,286 @@ const styles = StyleSheet.create({
   },
   existingAccountLoginText: {
     fontSize: 12,
+    fontWeight: '800',
+    color: '#FFFFFF',
+  },
+  // Multi-Step Stepper
+  stepperCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    backgroundColor: 'transparent',
+    paddingHorizontal: 4,
+    paddingVertical: 5,
+    marginBottom: 8,
+
+  },
+  stepperItem: {
+    alignItems: 'center',
+    gap: 4,
+    minWidth: 52,
+  },
+  stepperCircle: {
+    width: 30,
+    height: 30,
+    borderRadius: 15,
+    backgroundColor: '#F1F5F9',
+    borderWidth: 1.5,
+    borderColor: '#CBD5E1',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  stepperCircleActive: {
+    backgroundColor: '#0166dc',
+    borderColor: '#0166dc',
+  },
+  stepperCircleDone: {
+    backgroundColor: '#059669',
+    borderColor: '#059669',
+  },
+  stepperLabel: {
+    fontSize: 10.5,
+    fontWeight: '700',
+    color: '#64748B',
+  },
+  stepperLabelActive: {
+    color: '#0166dc',
+    fontWeight: '800',
+  },
+  stepperLabelDone: {
+    color: '#059669',
+  },
+  stepperConnector: {
+    flex: 1,
+    height: 2,
+    backgroundColor: '#E2E8F0',
+    marginBottom: 16,
+  },
+  stepperConnectorDone: {
+    backgroundColor: '#059669',
+  },
+  stepNavFooter: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginTop: 4,
+    marginBottom: 16,
+    gap: 12,
+  },
+  stepBackBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+    borderRadius: 12,
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#CBD5E1',
+  },
+  stepBackBtnText: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: '#334155',
+  },
+  stepContinueBtn: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    paddingVertical: 13,
+    borderRadius: 12,
+    backgroundColor: '#0166dc',
+  },
+  stepContinueBtnText: {
+    fontSize: 14,
+    fontWeight: '800',
+    color: '#FFFFFF',
+  },
+  // Confirm Your Order Modal
+  confirmOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(15, 23, 42, 0.6)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: 16,
+  },
+  confirmCard: {
+    width: '100%',
+    maxWidth: 420,
+    backgroundColor: '#FFFFFF',
+    borderRadius: 24,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    overflow: 'hidden',
+  },
+  confirmHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    padding: 16,
+    borderBottomWidth: 1,
+    borderBottomColor: '#F1F5F9',
+  },
+  confirmHeaderLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  confirmIconBox: {
+    width: 36,
+    height: 36,
+    borderRadius: 10,
+    backgroundColor: '#FEF3C7',
+    borderWidth: 1,
+    borderColor: '#FCD34D',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  confirmTitle: {
+    fontSize: 15,
+    fontWeight: '900',
+    color: '#0F172A',
+    letterSpacing: 0.3,
+  },
+  confirmSubtitle: {
+    fontSize: 11,
+    color: '#64748B',
+    marginTop: 1,
+  },
+  confirmCloseBtn: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: '#F1F5F9',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  confirmBody: {
+    padding: 16,
+    gap: 12,
+  },
+  confirmWarningBox: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 10,
+    padding: 12,
+    borderRadius: 14,
+    backgroundColor: '#FFFBEB',
+    borderWidth: 1,
+    borderColor: '#FCD34D',
+  },
+  confirmWarningTitle: {
+    fontSize: 12.5,
+    fontWeight: '800',
+    color: '#78350F',
+    marginBottom: 3,
+  },
+  confirmWarningText: {
+    fontSize: 11.5,
+    lineHeight: 16,
+    color: '#92400E',
+  },
+  confirmSnapshotCard: {
+    padding: 12,
+    borderRadius: 14,
+    backgroundColor: '#F8FAFC',
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    gap: 8,
+  },
+  confirmSnapRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    justifyContent: 'space-between',
+    gap: 12,
+  },
+  confirmSnapLabel: {
+    fontSize: 12,
+    color: '#64748B',
+    fontWeight: '600',
+  },
+  confirmSnapValue: {
+    flex: 1,
+    fontSize: 12,
+    color: '#0F172A',
+    fontWeight: '700',
+    textAlign: 'right',
+  },
+  confirmSnapTotalRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingTop: 8,
+    borderTopWidth: 1,
+    borderTopColor: '#E2E8F0',
+  },
+  confirmSnapTotalLabel: {
+    fontSize: 12.5,
+    fontWeight: '800',
+    color: '#334155',
+  },
+  confirmSnapTotalValue: {
+    fontSize: 16,
+    fontWeight: '900',
+    color: '#0166dc',
+  },
+  confirmAckBox: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 10,
+    padding: 12,
+    borderRadius: 14,
+    backgroundColor: '#F8FAFC',
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+  },
+  confirmAckBoxActive: {
+    borderColor: '#0166dc',
+    backgroundColor: '#EFF6FF',
+  },
+  confirmAckText: {
+    flex: 1,
+    fontSize: 12,
+    lineHeight: 18,
+    color: '#334155',
+  },
+  confirmFooter: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    padding: 16,
+    paddingTop: 8,
+    borderTopWidth: 1,
+    borderTopColor: '#F1F5F9',
+  },
+  confirmCancelBtn: {
+    paddingHorizontal: 18,
+    paddingVertical: 12,
+    borderRadius: 12,
+    backgroundColor: '#F1F5F9',
+  },
+  confirmCancelBtnText: {
+    fontSize: 13.5,
+    fontWeight: '700',
+    color: '#475569',
+  },
+  confirmPayBtn: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    paddingVertical: 12,
+    borderRadius: 12,
+    backgroundColor: '#0166dc',
+  },
+  confirmPayBtnDisabled: {
+    opacity: 0.45,
+  },
+  confirmPayBtnText: {
+    fontSize: 14,
     fontWeight: '800',
     color: '#FFFFFF',
   },

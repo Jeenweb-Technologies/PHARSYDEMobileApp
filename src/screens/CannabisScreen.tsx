@@ -118,7 +118,6 @@ export default function CannabisScreen() {
       title="Cannabis"
       subtitle="Flower, pre-rolls, edibles, vapes & extracts"
       badgeText="Pure Manitoba Cannabis"
-      heroImage={require('../assets/Images/Nicotine.png')}
       categories={CANNABIS_CATEGORIES}
       allCategoryBackendQuery={ALL_CANNABIS_QUERY}
       allCategoryLabel="All Cannabis"

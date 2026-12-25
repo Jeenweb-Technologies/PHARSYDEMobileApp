@@ -19,7 +19,6 @@ import ProductDetailModal from './src/components/ProductDetailModal';
 import CartModal from './src/components/CartModal';
 import CheckoutModal from './src/components/CheckoutModal';
 import ProfileModal from './src/components/ProfileModal';
-import CuratedModal from './src/components/CuratedModal';
 import AppUpdateModal from './src/components/AppUpdateModal';
 import { navigationRef } from './src/navigation/navigationRef';
 import { useAgeVerificationStore } from './src/store/ageVerificationStore';
@@ -81,7 +80,6 @@ function AppContent() {
       <CartModal />
       <CheckoutModal />
       <ProfileModal />
-      <CuratedModal />
       <AppUpdateModal />
     </View>
   );

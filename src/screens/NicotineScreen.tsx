@@ -4,7 +4,7 @@ import {
   Droplets,
   Package,
   Zap,
-  Flame,
+
 } from 'lucide-react-native';
 import CategoryCatalogScreen, { CatalogCategoryItem } from './CategoryCatalogScreen';
 
@@ -38,7 +38,6 @@ export default function NicotineScreen() {
       title="Nicotine Vapes"
       subtitle="Closed pods, e-juices, pouches & accessories"
       badgeText="Vapes & Nicotine Catalog"
-      heroImage={require('../assets/Images/cannabis.png')}
       categories={NICOTINE_CATEGORIES}
       allCategoryBackendQuery={ALL_NICOTINE_QUERY}
       allCategoryLabel="All Nicotine"

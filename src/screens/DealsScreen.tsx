@@ -559,15 +559,8 @@ export default function DealsScreen() {
             </Text>
           </TouchableOpacity>
 
-          {/* Key Specs Tags matching Frontend (Strain + THC + CBD) */}
+          {/* Key Specs Tags (THC + CBD) */}
           <View style={styles.specsRow}>
-            {strain && !isNicotine ? (
-              <View style={[styles.specPill, strainSpecStyle]}>
-                {/* <View style={[styles.specDot, strainDotStyle]} /> */}
-                <Text style={[styles.specText, strainTextStyle]}>{strain}</Text>
-              </View>
-            ) : null}
-
             {parseFloat(item.thC_LEVEL || '0') > 0 ? (
               <View style={styles.thcBadge}>
                 <Text style={styles.thcBadgeLabel}>THC</Text>
@@ -992,7 +985,7 @@ const styles = StyleSheet.create({
   // ── List & Header ───────────────────────────────────────────────
   listContent: {
     paddingHorizontal: HORIZONTAL_PADDING,
-    paddingBottom: 30,
+    paddingBottom: 120,
   },
   columnWrapper: {
     justifyContent: 'space-between',
@@ -1234,11 +1227,11 @@ const styles = StyleSheet.create({
   },
   imageContainer: {
     width: '100%',
-    aspectRatio: 1,
+    height: 126,
     backgroundColor: '#F8FAFC',
     alignItems: 'center',
     justifyContent: 'center',
-    padding: 10,
+    padding: 8,
     borderBottomWidth: 1,
     borderBottomColor: '#F1F5F9',
   },

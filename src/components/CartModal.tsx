@@ -38,6 +38,7 @@ import {
   ShieldCheck,
   Scale,
   AlertTriangle,
+  ImageOff,
 } from 'lucide-react-native';
 import {
   useCartStore,
@@ -218,7 +219,7 @@ const CartModal = ({ onNavigateToCatalog }: CartModalProps) => {
                           resizeMode="contain"
                         />
                       ) : (
-                        <Text style={styles.itemEmoji}>🌿</Text>
+                       <ImageOff size={30} color="#94A3B8" strokeWidth={1.6} style={{ marginBottom: 6 }} />
                       )}
                     </View>
 

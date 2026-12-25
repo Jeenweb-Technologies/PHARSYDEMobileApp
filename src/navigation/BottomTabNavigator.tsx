@@ -10,7 +10,7 @@ import {
 } from 'lucide-react-native';
 import Svg, { Rect, Path } from 'react-native-svg';
 
-function VapeIcon({
+export function VapeIcon({
   size = 20,
   color = '#334155',
   strokeWidth = 1.7,
@@ -19,41 +19,35 @@ function VapeIcon({
   color?: string;
   strokeWidth?: number;
 }) {
+  const scaledStroke = strokeWidth * 2;
+  const iconSize = size + 3;
   return (
-    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
-      {/* Mouthpiece */}
+    <Svg width={iconSize} height={iconSize} viewBox="0 0 48 48" fill="none">
+      {/* Same silhouette as DisposableVapeIcon in CategoryVectorIcons (single border) */}
       <Path
-        d="M9 5.5V3.5C9 2.94772 9.44772 2.5 10 2.5H14C14.5523 2.5 15 2.94772 15 3.5V5.5"
+        d="M21 5 L27 5 C28.5 5, 29 7.5, 29.5 9.5 L18.5 9.5 C19 7.5, 19.5 5, 21 5 Z"
         stroke={color}
-        strokeWidth={strokeWidth}
+        strokeWidth={scaledStroke}
         strokeLinecap="round"
         strokeLinejoin="round"
+        fill="none"
       />
-      {/* Device body */}
       <Rect
-        x="6.5"
-        y="5.5"
-        width="11"
-        height="16"
-        rx="2.5"
+        x="15"
+        y="9.5"
+        width="18"
+        height="28.5"
+        rx="5"
         stroke={color}
-        strokeWidth={strokeWidth}
-        strokeLinecap="round"
-        strokeLinejoin="round"
+        strokeWidth={scaledStroke}
+        fill="none"
       />
-      {/* Tank / window line */}
       <Path
-        d="M6.5 10.5H17.5"
+        d="M33 16 C34.5 16, 35.5 17, 35.5 18.5 L35.5 21.5 C35.5 23, 34.5 24, 33 24"
         stroke={color}
-        strokeWidth={strokeWidth}
+        strokeWidth={scaledStroke}
         strokeLinecap="round"
-      />
-      {/* Power button / indicator */}
-      <Path
-        d="M12 14.5V17.5"
-        stroke={color}
-        strokeWidth={strokeWidth}
-        strokeLinecap="round"
+        fill="none"
       />
     </Svg>
   );
@@ -134,11 +128,12 @@ const BottomTabNavigator = () => {
         tabBarItemStyle: styles.tabBarItem,
         tabBarIconStyle: styles.tabBarIcon,
         tabBarShowLabel: false,
+        tabBarBackground: () => <View style={styles.tabBarBg} />,
         tabBarButton: ({ ref: _ref, ...props }: any) => (
           <Pressable
             {...props}
-            android_ripple={{ color: 'transparent' }}
-            style={props.style}
+            android_ripple={null}
+            style={[props.style, { backgroundColor: 'transparent' }]}
           />
         ),
       }}>
@@ -230,12 +225,16 @@ const styles = StyleSheet.create({
     borderColor: '#E2E8F0',
     borderRadius: 999,
     elevation: 16,
-    overflow: 'hidden',
     paddingHorizontal: 4,
     shadowColor: '#0F172A',
     shadowOffset: { width: 0, height: 6 },
     shadowOpacity: 0.12,
     shadowRadius: 16,
+  },
+  tabBarBg: {
+    flex: 1,
+    backgroundColor: CARD_BG,
+    borderRadius: 999,
   },
   tabBarItem: {
     height: 64,

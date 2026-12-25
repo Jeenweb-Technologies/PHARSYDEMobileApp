@@ -18,23 +18,25 @@ import { useNavigation, useFocusEffect } from '@react-navigation/native';
 import {
   CircleUser,
   Search,
+  HandCoins,
   ArrowUpDown,
   ChevronDown,
   ChevronUp,
+  ListSortAscending,
   Plus,
   X,
   Check,
   ShoppingCart,
   ShoppingBag,
-  Sparkles,
   Crown,
   ArrowRight,
   ChevronRight,
-  Flame,
   Leaf,
-  SlidersHorizontal,
   RotateCcw,
   ImageOff,
+  ListSortDescending,
+  Zap,
+  Tag,
 } from 'lucide-react-native';
 import {
   useProductStore,
@@ -43,6 +45,7 @@ import {
   Product,
 } from '../store/productStore';
 import { resolveImageUrl, API_ENDPOINTS } from '../config/api';
+import { VapeIcon } from '../navigation/BottomTabNavigator';
 import { useCartStore } from '../store/cartStore';
 import { useProductDetailStore } from '../store/productDetailStore';
 import { useProfileStore } from '../store/profileStore';
@@ -65,11 +68,7 @@ const ALL_CANNABIS_QUERY =
 const ALL_NICOTINE_QUERY =
   'Disposable Vapes,Nicotine Closed Pods,Nicotine E-Juice,NICOTINE POUCHES / SNUS,Nicotine Vapes,vapes & e-juices,vaping accessories';
 
-const HERO_IMAGES = [
-  { id: '1', source: require('../assets/Images/hero1.png') },
-  { id: '2', source: require('../assets/Images/hero2.png') },
-  { id: '3', source: require('../assets/Images/hero3.png') },
-];
+
 
 export interface DynamicHomeSection {
   id: number;
@@ -700,7 +699,7 @@ const HomeScreen = () => {
             <View style={styles.cannabisSaleHeader}>
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 4 }}>
                 <View style={styles.specialOffersBadge}>
-                  <Sparkles size={11} color="#E11D48" strokeWidth={2.4} />
+                  <HandCoins size={11} color="#E11D48" strokeWidth={2.4} />
                   <Text style={styles.specialOffersBadgeText}>SPECIAL OFFERS</Text>
                 </View>
                 <View style={styles.cannabisTagBadge}>
@@ -745,7 +744,7 @@ const HomeScreen = () => {
             <View style={styles.cannabisSaleHeader}>
               <View style={styles.cannabisSalePillsRow}>
                 <View style={styles.specialOffersBadge}>
-                  <Sparkles size={11} color="#E11D48" strokeWidth={2.4} />
+                  <HandCoins size={11} color="#E11D48" strokeWidth={2.4} />
                   <Text style={styles.specialOffersBadgeText}>SPECIAL OFFERS</Text>
                 </View>
                 <View style={styles.cannabisTagBadge}>
@@ -813,26 +812,34 @@ const HomeScreen = () => {
             </Text>
           </View>
 
-          <TouchableOpacity
-            style={styles.seeMoreHeaderBtn}
-            onPress={() =>
-              navigation.navigate('Deals', {
-                title: 'Best Sellers',
-                customProducts: bestSellers,
-              })
-            }
-            activeOpacity={0.75}>
-            <Text style={styles.seeMoreHeaderText}>
-              See More ({bestSellers.length})
-            </Text>
-            <ChevronRight size={13} color="#0166dc" strokeWidth={2.5} />
-          </TouchableOpacity>
+          {bestSellers.length > 0 && (
+            <TouchableOpacity
+              style={styles.seeMoreHeaderBtn}
+              onPress={() =>
+                navigation.navigate('Deals', {
+                  title: 'Best Sellers',
+                  customProducts: bestSellers,
+                })
+              }
+              activeOpacity={0.75}>
+              <Text style={styles.seeMoreHeaderText}>
+                See More ({bestSellers.length})
+              </Text>
+              <ChevronRight size={13} color="#0166dc" strokeWidth={2.5} />
+            </TouchableOpacity>
+          )}
         </View>
 
         {isLoadingBestSellers && bestSellers.length === 0 ? (
           <View style={styles.homeCuratedGrid}>
             <ProductCardSkeleton pulseAnim={pulseAnim} />
             <ProductCardSkeleton pulseAnim={pulseAnim} />
+          </View>
+        ) : bestSellers.length === 0 ? (
+          <View style={{ alignItems: 'center', justifyContent: 'center', paddingVertical: 24 }}>
+            <Text style={{ fontSize: 13.5, fontWeight: '600', color: '#64748B' }}>
+              No products found
+            </Text>
           </View>
         ) : (
           <View style={styles.homeCuratedGrid}>
@@ -866,26 +873,34 @@ const HomeScreen = () => {
             </Text>
           </View>
 
-          <TouchableOpacity
-            style={styles.seeMoreHeaderBtn}
-            onPress={() =>
-              navigation.navigate('Deals', {
-                title: 'New Arrivals',
-                customProducts: newArrivals,
-              })
-            }
-            activeOpacity={0.75}>
-            <Text style={styles.seeMoreHeaderText}>
-              See More ({newArrivals.length})
-            </Text>
-            <ChevronRight size={13} color="#0166dc" strokeWidth={2.5} />
-          </TouchableOpacity>
+          {newArrivals.length > 0 && (
+            <TouchableOpacity
+              style={styles.seeMoreHeaderBtn}
+              onPress={() =>
+                navigation.navigate('Deals', {
+                  title: 'New Arrivals',
+                  customProducts: newArrivals,
+                })
+              }
+              activeOpacity={0.75}>
+              <Text style={styles.seeMoreHeaderText}>
+                See More ({newArrivals.length})
+              </Text>
+              <ChevronRight size={13} color="#0166dc" strokeWidth={2.5} />
+            </TouchableOpacity>
+          )}
         </View>
 
         {isLoadingNewArrivals && newArrivals.length === 0 ? (
           <View style={styles.homeCuratedGrid}>
             <ProductCardSkeleton pulseAnim={pulseAnim} />
             <ProductCardSkeleton pulseAnim={pulseAnim} />
+          </View>
+        ) : newArrivals.length === 0 ? (
+          <View style={{ alignItems: 'center', justifyContent: 'center', paddingVertical: 24 }}>
+            <Text style={{ fontSize: 13.5, fontWeight: '600', color: '#64748B' }}>
+              No products found 
+            </Text>
           </View>
         ) : (
           <View style={styles.homeCuratedGrid}>
@@ -947,184 +962,6 @@ const HomeScreen = () => {
       })}
 
       {/* ── 4. Two Category Showcase Images (1. Cannabis & 2. Nicotine) ── */}
-      {false && (<>
-      <View style={styles.categoryShowcaseSection}>
-        <View style={styles.categoryShowcaseHeader}>
-          <Text style={styles.categoryShowcaseTitle}>Shop by Category</Text>
-          <Text style={styles.categoryShowcaseSub}>Tap an image to browse the full collection</Text>
-        </View>
-
-        <View style={styles.categoryImagesRow}>
-          {/* 1. Cannabis Image Card */}
-          <TouchableOpacity
-            style={[styles.categoryCard, styles.cannabisCard]}
-            activeOpacity={0.85}
-            onPress={() => navigateToCategory('Cannabis')}>
-            <Image
-              source={require('../assets/Images/Nicotine.png')}
-              style={styles.categoryCardImage}
-              resizeMode="cover"
-            />
-            <View style={styles.categoryCardOverlay}>
-              <View style={[styles.categoryCardBadge, styles.cannabisBadge]}>
-                <Leaf size={10} color="#3B82F6" />
-                <Text style={styles.cannabisBadgeText}>CANNABIS</Text>
-              </View>
-              <View style={styles.categoryCardBottom}>
-                <Text style={styles.categoryCardTitle}>Cannabis</Text>
-                <View style={styles.categoryExplorePill}>
-                  <Text style={styles.categoryExploreText}>Explore</Text>
-                  <ChevronRight size={13} color="#FFFFFF" strokeWidth={2.4} />
-                </View>
-              </View>
-            </View>
-          </TouchableOpacity>
-
-          {/* 2. Nicotine Image Card */}
-          <TouchableOpacity
-            style={[styles.categoryCard, styles.nicotineCard]}
-            activeOpacity={0.85}
-            onPress={() => navigateToCategory('Nicotine')}>
-            <Image
-              source={require('../assets/Images/cannabis.png')}
-              style={styles.categoryCardImage}
-              resizeMode="cover"
-            />
-            <View style={styles.categoryCardOverlay}>
-              <View style={[styles.categoryCardBadge, styles.nicotineBadge]}>
-                <Flame size={10} color="#38BDF8" />
-                <Text style={styles.nicotineBadgeText}>NICOTINE</Text>
-              </View>
-              <View style={styles.categoryCardBottom}>
-                <Text style={styles.categoryCardTitle}>Nicotine</Text>
-                <View style={styles.categoryExplorePill}>
-                  <Text style={styles.categoryExploreText}>Explore</Text>
-                  <ChevronRight size={13} color="#FFFFFF" strokeWidth={2.4} />
-                </View>
-              </View>
-            </View>
-          </TouchableOpacity>
-        </View>
-      </View>
-
-      {/* ── 5. Cannabis Products Section (Max 4 Cards + See More) ── */}
-      <View style={[styles.homeCuratedSection, styles.homeCuratedSectionCannabis]}>
-        <View style={styles.homeCuratedHeader}>
-          <View style={styles.homeCuratedTitleCol}>
-            <View style={styles.homeCuratedBadgeRow}>
-              <View style={[styles.homeCuratedBadge, styles.badgeCannabis]}>
-                <Leaf size={11} color="#1D4ED8" />
-                <Text style={styles.badgeTextCannabis}>PURE CANNABIS</Text>
-              </View>
-            </View>
-            <Text style={styles.homeCuratedTitle}>Cannabis Products</Text>
-            <Text style={styles.homeCuratedSub}>
-              Craft flower, pre-rolls, edibles, vapes & extracts
-            </Text>
-          </View>
-
-          <TouchableOpacity
-            style={styles.seeMoreHeaderBtn}
-            onPress={() => navigateToCategory('Cannabis')}
-            activeOpacity={0.75}>
-            <Text style={[styles.seeMoreHeaderText, { color: '#1D4ED8' }]}>See More</Text>
-            <ChevronRight size={15} color="#1D4ED8" strokeWidth={2.4} />
-          </TouchableOpacity>
-        </View>
-
-        {isLoadingCategoryShowcase && displayedCannabis.length === 0 ? (
-          <View style={styles.homeCuratedGrid}>
-            <ProductCardSkeleton pulseAnim={pulseAnim} />
-            <ProductCardSkeleton pulseAnim={pulseAnim} />
-          </View>
-        ) : (
-          <View style={styles.homeCuratedGrid}>
-            {displayedCannabis.slice(0, 2).map(item =>
-              renderProductCard(item, `cannabis-${item.pk || item.sku || item.product_name}`)
-            )}
-          </View>
-        )}
-
-      
-      </View>
-
-      {/* ── 6. Nicotine Products Section (Max 2 Cards + See More) ── */}
-      <View style={[styles.homeCuratedSection, styles.homeCuratedSectionNicotine]}>
-        <View style={styles.homeCuratedHeader}>
-          <View style={styles.homeCuratedTitleCol}>
-            <View style={styles.homeCuratedBadgeRow}>
-              <View style={[styles.homeCuratedBadge, styles.badgeNicotine]}>
-                <Flame size={11} color="#0284C7" />
-                <Text style={styles.badgeTextNicotine}>VAPES & PODS</Text>
-              </View>
-            </View>
-            <Text style={styles.homeCuratedTitle}>Nicotine Products</Text>
-            <Text style={styles.homeCuratedSub}>
-              Closed pods, e-juices, pouches & accessories
-            </Text>
-          </View>
-
-          <TouchableOpacity
-            style={styles.seeMoreHeaderBtn}
-            onPress={() => navigateToCategory('Nicotine')}
-            activeOpacity={0.75}>
-            <Text style={[styles.seeMoreHeaderText, { color: '#0284C7' }]}>See More</Text>
-            <ChevronRight size={15} color="#0284C7" strokeWidth={2.4} />
-          </TouchableOpacity>
-        </View>
-
-        {isLoadingCategoryShowcase && displayedNicotine.length === 0 ? (
-          <View style={styles.homeCuratedGrid}>
-            <ProductCardSkeleton pulseAnim={pulseAnim} />
-            <ProductCardSkeleton pulseAnim={pulseAnim} />
-          </View>
-        ) : (
-          <View style={styles.homeCuratedGrid}>
-            {displayedNicotine.slice(0, 2).map(item =>
-              renderProductCard(item, `nicotine-${item.pk || item.sku || item.product_name}`)
-            )}
-          </View>
-        )}
-
-      </View>
-
-      {/* ── 4. Section Title & Results Count with Right Filter Icon ── */}
-      <View style={styles.sectionHeader}>
-        <View style={styles.sectionTitleWrap}>
-          <Text style={styles.sectionTitle}>All Products</Text>
-          <Text style={styles.sectionSubtitle}>
-            {filteredProducts.length} {filteredProducts.length === 1 ? 'item' : 'items'}
-          </Text>
-        </View>
-
-        <TouchableOpacity
-          style={[
-            styles.allProductsFilterBtn,
-            activeFiltersCount > 0 && styles.allProductsFilterBtnActive,
-          ]}
-          onPress={() => setShowHomeFilterModal(true)}
-          activeOpacity={0.8}>
-          <SlidersHorizontal
-            size={16}
-            color={activeFiltersCount > 0 ? '#FFFFFF' : '#1E293B'}
-            strokeWidth={2.2}
-          />
-          <Text
-            style={[
-              styles.allProductsFilterBtnText,
-              activeFiltersCount > 0 && styles.allProductsFilterBtnTextActive,
-            ]}>
-            Filter
-          </Text>
-          {activeFiltersCount > 0 && (
-            <View style={styles.allProductsFilterBadge}>
-              <Text style={styles.allProductsFilterBadgeText}>{activeFiltersCount}</Text>
-            </View>
-          )}
-        </TouchableOpacity>
-      </View>
-      </>)}
-
       {/* Active Filter Bar (shows when any filter is active) */}
       {activeFiltersCount > 0 && (
         <View style={styles.homeFilterStatusRow}>
@@ -1254,7 +1091,7 @@ const HomeScreen = () => {
 
           {isOnSale && (
             <View style={[styles.saleBadge, { top: showStrainBadge ? 34 : 8 }]}>
-              <Sparkles size={9} color="#FFFFFF" strokeWidth={2.5} />
+              <HandCoins size={9} color="#FFFFFF" strokeWidth={2.5} />
               <Text style={styles.saleBadgeText}>
                 SALE {discountPercent ? `-${discountPercent}%` : ''}
               </Text>
@@ -1409,7 +1246,7 @@ const HomeScreen = () => {
               <Search size={18} color={MUTED} style={styles.searchIcon} />
               <TextInput
                 style={styles.searchInput}
-                placeholder="Search..."
+                placeholder="Search products, cannabis, vapes..."
                 placeholderTextColor={MUTED}
                 value={searchText}
                 onChangeText={setSearchText}
@@ -1435,7 +1272,6 @@ const HomeScreen = () => {
 
           <DynamicBannerSlider
             placement="home"
-            fallbackImages={HERO_IMAGES}
             refreshTrigger={bannerRefreshTrigger}
             horizontalPadding={HORIZONTAL_PADDING}
             bannerHeight={BANNER_HEIGHT}
@@ -1450,7 +1286,7 @@ const HomeScreen = () => {
                 style={[styles.shopByCatPill, styles.shopByCatPillActive]}
                 activeOpacity={0.8}
                 onPress={() => {}}>
-                <Sparkles size={14} color="#FFFFFF" strokeWidth={2.4} />
+                < ListSortDescending size={14} color="#FFFFFF" strokeWidth={2.4} />
                 <Text style={styles.shopByCatPillTextActive}>All</Text>
               </TouchableOpacity>
               <TouchableOpacity
@@ -1464,7 +1300,7 @@ const HomeScreen = () => {
                 style={styles.shopByCatPill}
                 activeOpacity={0.8}
                 onPress={() => navigateToCategory('Nicotine')}>
-                <Flame size={14} color="#0166dc" strokeWidth={2.2} />
+                <VapeIcon size={14} color="#0166dc" strokeWidth={2.2} />
                 <Text style={styles.shopByCatPillText}>Nicotine Vapes</Text>
               </TouchableOpacity>
               <TouchableOpacity
@@ -1488,7 +1324,7 @@ const HomeScreen = () => {
                     customProducts: newArrivals,
                   })
                 }>
-                <Sparkles size={14} color="#0166dc" strokeWidth={2.2} />
+                <Zap size={14} color="#0166dc" strokeWidth={2.2} />
                 <Text style={styles.shopByCatPillText}>New Arrivals</Text>
               </TouchableOpacity>
               {cannabisSaleProducts.length > 0 && (
@@ -1501,7 +1337,7 @@ const HomeScreen = () => {
                       customProducts: cannabisSaleProducts,
                     })
                   }>
-                  <Sparkles size={14} color="#E11D48" strokeWidth={2.2} />
+                  <Tag size={14} color="#E11D48" strokeWidth={2.2} />
                   <Text style={styles.shopByCatPillText}>On Sale</Text>
                 </TouchableOpacity>
               )}
@@ -1536,7 +1372,7 @@ const HomeScreen = () => {
                   No products found
                 </Text>
               </View>
-            ) : null
+            ) : undefined
           }
           renderItem={renderProductItem}
           refreshing={isRefreshing}

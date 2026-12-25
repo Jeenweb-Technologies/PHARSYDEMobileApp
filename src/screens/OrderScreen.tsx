@@ -4,7 +4,8 @@
  * Matches Frontend AccountOrdersPage.jsx & Manitoba LGCA regulations.
  */
 
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
+import { useFocusEffect } from '@react-navigation/native';
 import {
   View,
   Text,
@@ -35,7 +36,9 @@ import {
   RefreshCw,
   LogOut,
   User,
-  Sparkles,
+ 
+  XCircle,
+  AlertCircle,
 } from 'lucide-react-native';
 
 import { useCheckoutStore, ConfirmedOrder } from '../store/checkoutStore';
@@ -67,7 +70,7 @@ const OrderScreen: React.FC<OrderScreenProps> = ({ navigation }) => {
   const logout = useProfileStore(state => state.logout);
 
   const [refreshing, setRefreshing] = useState(false);
-  const [filterTab, setFilterTab] = useState<'all' | 'pickup' | 'delivery'>('all');
+  const [filterTab, setFilterTab] = useState<'all' | 'pickup' | 'delivery' | 'cancelled'>('all');
   const [expandedId, setExpandedId] = useState<string | null>(null);
 
   useEffect(() => {
@@ -75,6 +78,14 @@ const OrderScreen: React.FC<OrderScreenProps> = ({ navigation }) => {
       loadOrderHistory();
     }
   }, [isLoggedIn, loadOrderHistory]);
+
+  useFocusEffect(
+    useCallback(() => {
+      return () => {
+        setExpandedId(null);
+      };
+    }, []),
+  );
 
   const onRefresh = async () => {
     setRefreshing(true);
@@ -86,9 +97,14 @@ const OrderScreen: React.FC<OrderScreenProps> = ({ navigation }) => {
     setExpandedId(prev => (prev === orderNumber ? null : orderNumber));
   };
 
+  const cancelledCount = orderHistory.filter(
+    o => o.order_status?.toLowerCase() === 'cancelled',
+  ).length;
+
   const filteredOrders = orderHistory.filter(order => {
     if (filterTab === 'pickup') return order.fulfillment_type === 'pickup';
     if (filterTab === 'delivery') return order.fulfillment_type === 'delivery';
+    if (filterTab === 'cancelled') return order.order_status?.toLowerCase() === 'cancelled';
     return true;
   });
 
@@ -208,9 +224,9 @@ const OrderScreen: React.FC<OrderScreenProps> = ({ navigation }) => {
           {/* ── TechPOS Loyalty & Rewards Card (Matches AccountOrdersPage.jsx) ── */}
           <View style={styles.rewardsCard}>
             <View style={styles.rewardsHeaderRow}>
-              <View style={styles.rewardsIconBox}>
+              {/* <View style={styles.rewardsIconBox}>
                 <Sparkles size={22} color="#D97706" />
-              </View>
+              </View> */}
               <View style={styles.rewardsHeaderInfo}>
                 <View style={styles.rewardsTitleRow}>
                   <Text style={styles.rewardsTitle}>
@@ -260,7 +276,10 @@ const OrderScreen: React.FC<OrderScreenProps> = ({ navigation }) => {
           </View>
 
           {/* ── Filter Tabs & Header ── */}
-          <View style={styles.filterTabsRow}>
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.filterTabsRow}>
             <TouchableOpacity
               style={[styles.filterTab, filterTab === 'all' && styles.filterTabActive]}
               onPress={() => setFilterTab('all')}>
@@ -276,7 +295,7 @@ const OrderScreen: React.FC<OrderScreenProps> = ({ navigation }) => {
             <TouchableOpacity
               style={[styles.filterTab, filterTab === 'pickup' && styles.filterTabActive]}
               onPress={() => setFilterTab('pickup')}>
-              <Store size={13} color={filterTab === 'pickup' ? '#0F172A' : MUTED} />
+              <Store size={13} color={filterTab === 'pickup' ? '#FFFFFF' : MUTED} />
               <Text
                 style={[
                   styles.filterTabText,
@@ -289,7 +308,7 @@ const OrderScreen: React.FC<OrderScreenProps> = ({ navigation }) => {
             <TouchableOpacity
               style={[styles.filterTab, filterTab === 'delivery' && styles.filterTabActive]}
               onPress={() => setFilterTab('delivery')}>
-              <Truck size={13} color={filterTab === 'delivery' ? '#0F172A' : MUTED} />
+              <Truck size={13} color={filterTab === 'delivery' ? '#FFFFFF' : MUTED} />
               <Text
                 style={[
                   styles.filterTabText,
@@ -298,7 +317,20 @@ const OrderScreen: React.FC<OrderScreenProps> = ({ navigation }) => {
                 Courier Delivery
               </Text>
             </TouchableOpacity>
-          </View>
+
+            <TouchableOpacity
+              style={[styles.filterTab, filterTab === 'cancelled' && styles.filterTabCancelledActive]}
+              onPress={() => setFilterTab('cancelled')}>
+              <XCircle size={13} color={filterTab === 'cancelled' ? '#FFFFFF' : '#E11D48'} />
+              <Text
+                style={[
+                  styles.filterTabText,
+                  filterTab === 'cancelled' && styles.filterTabTextActive,
+                ]}>
+                Cancelled
+              </Text>
+            </TouchableOpacity>
+          </ScrollView>
 
           {/* ── Empty State (Matching User's Screenshot Exactly) ── */}
           {filteredOrders.length === 0 ? (
@@ -324,6 +356,10 @@ const OrderScreen: React.FC<OrderScreenProps> = ({ navigation }) => {
                 const isExpanded = expandedId === (order.order_number || String(order.id));
                 const orderKey = order.order_number || `ORD-${order.id}`;
                 const isDelivery = order.fulfillment_type === 'delivery';
+                const isCancelled = order.order_status?.toLowerCase() === 'cancelled';
+                const itemCount = Array.isArray(order.items)
+                  ? order.items.reduce((sum: number, it: any) => sum + (Number(it.quantity) || 1), 0)
+                  : 0;
 
                 return (
                   <View key={orderKey} style={styles.orderCard}>
@@ -332,59 +368,85 @@ const OrderScreen: React.FC<OrderScreenProps> = ({ navigation }) => {
                       style={styles.cardHeader}
                       onPress={() => toggleExpand(orderKey)}
                       activeOpacity={0.8}>
-                      {/* Top Row: Order # + Status on left, Chevron on right */}
+                      {/* Top Strip: Order # on left, Status Pill on top-right */}
                       <View style={styles.cardHeaderTop}>
-                        <View style={styles.orderNumberRow}>
-                          <Text style={styles.orderNumber}>
-                            ORDER #{order.order_number || orderKey}
-                          </Text>
-                          <View style={styles.statusBadge}>
-                            <CheckCircle2 size={11} color="#059669" />
-                            <Text style={styles.statusBadgeText}>
-                              {order.order_status?.toUpperCase() ||
-                                (order.payment_status === 'approved' ? 'CONFIRMED' : 'PROCESSING')}
-                            </Text>
-                          </View>
-                        </View>
-                        <View style={styles.chevronBox}>
-                          {isExpanded ? (
-                            <ChevronUp size={16} color={MUTED} />
+                        <Text style={styles.orderNumber}>
+                          #{order.order_number || orderKey}
+                        </Text>
+                        <View
+                          style={[
+                            styles.statusBadge,
+                            isCancelled && styles.statusBadgeCancelled,
+                          ]}>
+                          {isCancelled ? (
+                            <XCircle size={11} color="#BE123C" />
                           ) : (
-                            <ChevronDown size={16} color={MUTED} />
+                            <CheckCircle2 size={11} color="#059669" />
                           )}
+                          <Text
+                            style={[
+                              styles.statusBadgeText,
+                              isCancelled && styles.statusBadgeTextCancelled,
+                            ]}>
+                            {order.order_status?.toUpperCase() ||
+                              (order.payment_status === 'approved' ? 'CONFIRMED' : 'PROCESSING')}
+                          </Text>
                         </View>
                       </View>
 
-                      {/* Bottom Row: Order Total on left, Date & Fulfillment on right */}
-                      <View style={styles.cardHeaderBottom}>
-                        <Text style={styles.orderTotal}>
-                          ${formatMoney(order.total || order.subtotal)} CAD
+                      {/* Middle Row: Fulfillment Pill + Date & Time */}
+                      <View style={styles.cardMetaStrip}>
+                        <View
+                          style={[
+                            styles.fulfillmentPill,
+                            isDelivery ? styles.fulfillmentPillDelivery : styles.fulfillmentPillPickup,
+                          ]}>
+                          {isDelivery ? (
+                            <>
+                              <Truck size={12} color="#EA580C" />
+                              <Text style={[styles.fulfillmentPillText, { color: '#C2410C' }]}>
+                                Winnipeg Courier
+                              </Text>
+                            </>
+                          ) : (
+                            <>
+                              <Store size={12} color="#0166dc" />
+                              <Text style={[styles.fulfillmentPillText, { color: '#0166dc' }]}>
+                                In-Store Pickup
+                              </Text>
+                            </>
+                          )}
+                        </View>
+                        <Text style={styles.orderDate}>
+                          {order.created_at
+                            ? `${new Date(order.created_at).toLocaleDateString('en-US', {
+                                month: 'short',
+                                day: 'numeric',
+                                year: 'numeric',
+                              })} • ${new Date(order.created_at).toLocaleTimeString('en-US', {
+                                hour: 'numeric',
+                                minute: '2-digit',
+                              })}`
+                            : 'Recently'}
                         </Text>
+                      </View>
 
-                        <View style={styles.metaRow}>
-                          <Text style={styles.orderDate}>
-                            {order.created_at
-                              ? new Date(order.created_at).toLocaleDateString('en-US', {
-                                  month: 'short',
-                                  day: 'numeric',
-                                  year: 'numeric',
-                                })
-                              : 'Recently'}
+                      {/* Bottom Row: Total + Item Count on left, Chevron on bottom-right */}
+                      <View style={styles.cardHeaderBottom}>
+                        <View>
+                          <Text style={styles.totalLabelSmall}>
+                            TOTAL PAID{itemCount > 0 ? ` • ${itemCount} ${itemCount === 1 ? 'ITEM' : 'ITEMS'}` : ''}
                           </Text>
-                          <Text style={styles.metaDot}>•</Text>
-                          <View style={styles.fulfillmentRow}>
-                            {isDelivery ? (
-                              <>
-                                <Truck size={12} color={MUTED} />
-                                <Text style={styles.fulfillmentText}>Winnipeg Courier</Text>
-                              </>
-                            ) : (
-                              <>
-                                <Store size={12} color={MUTED} />
-                                <Text style={styles.fulfillmentText}>In-Store Pickup</Text>
-                              </>
-                            )}
-                          </View>
+                          <Text style={styles.orderTotal}>
+                            ${formatMoney(order.total || order.subtotal)} CAD
+                          </Text>
+                        </View>
+                        <View style={styles.chevronCircle}>
+                          {isExpanded ? (
+                            <ChevronUp size={15} color="#0166dc" strokeWidth={2.5} />
+                          ) : (
+                            <ChevronDown size={15} color="#0166dc" strokeWidth={2.5} />
+                          )}
                         </View>
                       </View>
                     </TouchableOpacity>
@@ -392,6 +454,35 @@ const OrderScreen: React.FC<OrderScreenProps> = ({ navigation }) => {
                     {/* Expandable Order Details */}
                     {isExpanded && (
                       <View style={styles.expandedContent}>
+                        {/* Cancelled Banner (Matches Web AccountOrdersPage.jsx) */}
+                        {isCancelled && (
+                          <View style={styles.cancelledBanner}>
+                            <AlertCircle size={16} color="#E11D48" style={{ marginTop: 1 }} />
+                            <View style={{ flex: 1, gap: 3 }}>
+                              <Text style={styles.cancelledBannerTitle}>
+                                This order has been cancelled and its inventory was returned to stock.
+                              </Text>
+                              <Text style={styles.cancelledBannerSub}>
+                                Payment Status:{' '}
+                                <Text style={{ fontWeight: '800', color: '#881337' }}>
+                                  {order.payment_status || 'Refund Pending'}
+                                </Text>
+                                . Your refund will credit back to your card within 3–5 business days.
+                              </Text>
+                              {typeof (order as any).notes === 'string' &&
+                              (order as any).notes.includes('Cancelled on') ? (
+                                <Text style={styles.cancelledBannerNote}>
+                                  {(order as any).notes
+                                    .split('|')
+                                    .filter((n: string) => n.includes('Cancelled on'))
+                                    .pop()
+                                    ?.trim()}
+                                </Text>
+                              ) : null}
+                            </View>
+                          </View>
+                        )}
+
                         {/* Fulfillment Destination Banner */}
                         <View style={styles.addressBanner}>
                           {isDelivery ? (
@@ -843,9 +934,11 @@ const styles = StyleSheet.create({
   userGreetingSection: {
     backgroundColor: CARD_BG,
     paddingHorizontal: 16,
-    paddingVertical: 12,
+    paddingVertical: 14,
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
     borderBottomWidth: 1,
-    borderBottomColor: BORDER,
+    borderBottomColor: '#F1F5F9',
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
@@ -907,6 +1000,10 @@ const styles = StyleSheet.create({
     backgroundColor: '#0166dc',
     borderColor: '#0166dc',
   },
+  filterTabCancelledActive: {
+    backgroundColor: '#E11D48',
+    borderColor: '#E11D48',
+  },
   filterTabText: {
     fontSize: 12,
     fontWeight: '700',
@@ -920,9 +1017,12 @@ const styles = StyleSheet.create({
   /* ── Scroll & List ── */
   scrollView: {
     flex: 1,
+    backgroundColor: '#F1F5F9',
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
   },
   scrollContent: {
-    paddingBottom: 110,
+    paddingBottom: 130,
   },
 
   /* ── Empty State ── */
@@ -995,24 +1095,27 @@ const styles = StyleSheet.create({
   },
   orderCard: {
     backgroundColor: CARD_BG,
-    borderRadius: 20,
+    borderRadius: 18,
     borderWidth: 1,
-    borderColor: '#DCE7F7',
+    borderColor: '#E2E8F0',
     overflow: 'hidden',
-    shadowColor: '#0166dc',
-    shadowOffset: { width: 0, height: 3 },
-    shadowOpacity: 0.06,
+    shadowColor: '#0F172A',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.05,
     shadowRadius: 8,
     elevation: 2,
   },
   cardHeader: {
-    padding: 14,
+    padding: 16,
   },
   cardHeaderTop: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    marginBottom: 8,
+    marginBottom: 10,
+    paddingBottom: 10,
+    borderBottomWidth: 1,
+    borderBottomColor: '#F1F5F9',
   },
   cardHeaderBottom: {
     flexDirection: 'row',
@@ -1025,7 +1128,7 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   orderNumber: {
-    fontSize: 13,
+    fontSize: 13.5,
     fontWeight: '900',
     color: TEXT,
     letterSpacing: 0.3,
@@ -1033,11 +1136,13 @@ const styles = StyleSheet.create({
   statusBadge: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 3,
-    backgroundColor: 'rgba(5, 150, 105, 0.12)',
-    paddingHorizontal: 7,
-    paddingVertical: 2,
-    borderRadius: 6,
+    gap: 4,
+    backgroundColor: '#ECFDF5',
+    borderWidth: 1,
+    borderColor: '#A7F3D0',
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 999,
   },
   statusBadgeText: {
     fontSize: 9.5,
@@ -1045,10 +1150,99 @@ const styles = StyleSheet.create({
     color: '#059669',
     letterSpacing: 0.4,
   },
+  statusBadgeCancelled: {
+    backgroundColor: '#FFF1F2',
+    borderColor: '#FECDD3',
+  },
+  statusBadgeTextCancelled: {
+    color: '#BE123C',
+  },
+  cancelledBanner: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 10,
+    padding: 12,
+    borderRadius: 14,
+    backgroundColor: '#FFF1F2',
+    borderWidth: 1,
+    borderColor: '#FECDD3',
+    marginBottom: 12,
+  },
+  cancelledBannerTitle: {
+    fontSize: 12,
+    fontWeight: '800',
+    color: '#881337',
+    lineHeight: 16,
+  },
+  cancelledBannerSub: {
+    fontSize: 11.5,
+    color: '#BE123C',
+    lineHeight: 16,
+  },
+  cancelledBannerNote: {
+    fontSize: 10.5,
+    color: '#E11D48',
+    paddingTop: 4,
+    borderTopWidth: 1,
+    borderTopColor: '#FECDD3',
+  },
   orderTotal: {
-    fontSize: 16,
+    fontSize: 17,
     fontWeight: '900',
-    color: TEXT,
+    color: '#0166dc',
+  },
+  chevronCircle: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    backgroundColor: '#EFF6FF',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  cardMetaStrip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 12,
+  },
+  fulfillmentPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 999,
+  },
+  fulfillmentPillPickup: {
+    backgroundColor: '#EFF6FF',
+  },
+  fulfillmentPillDelivery: {
+    backgroundColor: '#FFF7ED',
+  },
+  fulfillmentPillText: {
+    fontSize: 11,
+    fontWeight: '800',
+  },
+  totalLabelSmall: {
+    fontSize: 9.5,
+    fontWeight: '800',
+    color: '#94A3B8',
+    letterSpacing: 0.6,
+    marginBottom: 1,
+  },
+  cardRightHint: {
+    alignItems: 'flex-end',
+    gap: 2,
+  },
+  itemCountBadge: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: '#64748B',
+  },
+  detailsToggleText: {
+    fontSize: 11.5,
+    fontWeight: '800',
+    color: '#0166dc',
   },
   cardHeaderRight: {
     alignItems: 'flex-end',

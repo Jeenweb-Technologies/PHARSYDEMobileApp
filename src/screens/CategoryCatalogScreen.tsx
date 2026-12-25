@@ -57,7 +57,6 @@ export interface CategoryCatalogProps {
   title: string;
   subtitle?: string;
   badgeText?: string;
-  heroImage?: any;
   categories: CatalogCategoryItem[];
   allCategoryBackendQuery: string;
   allCategoryLabel: string;
@@ -487,6 +486,8 @@ export default function CategoryCatalogScreen({
       }
       params.append('hasImageOrInStock', 'true');
       params.append('inStock', 'true');
+      params.append('sortBy', 'created_at');
+      params.append('sortOrder', 'DESC');
       params.append('limit', search && search.trim() ? '100' : '150');
 
       const url = `${API_ENDPOINTS.products}?${params.toString()}`;

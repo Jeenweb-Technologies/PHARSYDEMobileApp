@@ -26,6 +26,7 @@ import {
   Droplets,
   ShieldCheck,
   Sparkles,
+  ImageOff,
 } from 'lucide-react-native';
 import { useProductDetailStore } from '../store/productDetailStore';
 import { useProfileStore } from '../store/profileStore';
@@ -178,8 +179,8 @@ const ProductDetailModal = () => {
               />
             ) : (
               <View style={styles.placeholderImage}>
-                <Text style={styles.placeholderEmoji}>🌿</Text>
-                <Text style={styles.placeholderText}>Pharsyde Craft Cannabis</Text>
+                <ImageOff size={36} color='#0166dc' strokeWidth={1.6} style={{ marginBottom: 6 }} />
+                <Text style={styles.placeholderText}>Image not available</Text>
               </View>
             )}
 

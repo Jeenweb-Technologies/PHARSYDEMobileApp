@@ -100,26 +100,75 @@ const DynamicBannerSlider: React.FC<DynamicBannerSliderProps> = ({
     const rawLink = banner?.link?.trim();
     if (!rawLink) return;
 
-    if (rawLink.startsWith('http://') || rawLink.startsWith('https://')) {
+    let pathPart = rawLink;
+    let isExternalUrl = false;
+    let isPharsydeHost = false;
+
+    if (/^https?:\/\//i.test(rawLink)) {
+      isExternalUrl = true;
+      const match = rawLink.match(/^https?:\/\/([^/?#]+)([^?#]*)?(\?[^#]*)?/i);
+      const host = (match?.[1] || '').toLowerCase();
+      isPharsydeHost =
+        host.includes('pharsyde') ||
+        host.includes('localhost') ||
+        host.includes('127.0.0.1');
+      pathPart = `${match?.[2] || ''}${match?.[3] || ''}`;
+    }
+
+    const [cleanPathRaw, queryRaw = ''] = pathPart.split('?');
+    const normalized = cleanPathRaw.toLowerCase().replace(/^\/+|\/+$/g, '');
+    const queryLower = queryRaw.toLowerCase();
+
+    if (
+      normalized.startsWith('deals') ||
+      normalized.startsWith('sale') ||
+      normalized.startsWith('specials') ||
+      queryLower.includes('onsale=true')
+    ) {
+      navigation.navigate('Deals');
+      return;
+    }
+    if (
+      normalized.startsWith('cannabis') ||
+      normalized.startsWith('catalog') ||
+      normalized.startsWith('products')
+    ) {
+      navigation.navigate('Cannabis');
+      return;
+    }
+    if (normalized.startsWith('nicotine')) {
+      navigation.navigate('Nicotine');
+      return;
+    }
+    if (
+      normalized.startsWith('order') ||
+      normalized.startsWith('account')
+    ) {
+      navigation.navigate('Order');
+      return;
+    }
+    if (
+      normalized.startsWith('menu') ||
+      normalized.startsWith('profile') ||
+      normalized.startsWith('about') ||
+      normalized.startsWith('contact') ||
+      normalized.startsWith('polic') ||
+      normalized.startsWith('term')
+    ) {
+      navigation.navigate('Menu');
+      return;
+    }
+    if (normalized === '' || normalized.startsWith('home')) {
+      if (!isExternalUrl || isPharsydeHost) {
+        navigation.navigate('Home');
+        return;
+      }
+    }
+
+    if (isExternalUrl && !isPharsydeHost) {
       Linking.openURL(rawLink).catch(err =>
         console.warn('[DynamicBannerSlider] Failed to open external URL:', err),
       );
-      return;
-    }
-
-    const normalized = rawLink.toLowerCase().replace(/^\/+/, '');
-    if (normalized.startsWith('cannabis') || normalized.startsWith('catalog') || normalized.startsWith('products')) {
-      navigation.navigate('Cannabis');
-    } else if (normalized.startsWith('nicotine')) {
-      navigation.navigate('Nicotine');
-    } else if (normalized.startsWith('deals')) {
-      navigation.navigate('Deals');
-    } else if (normalized.startsWith('order') || normalized.startsWith('account')) {
-      navigation.navigate('Order');
-    } else if (normalized.startsWith('menu') || normalized.startsWith('about') || normalized.startsWith('contact') || normalized.startsWith('policy')) {
-      navigation.navigate('Menu');
-    } else if (normalized === '' || normalized.startsWith('home')) {
-      navigation.navigate('Home');
     }
   };
 
@@ -151,13 +200,7 @@ const DynamicBannerSlider: React.FC<DynamicBannerSliderProps> = ({
     );
   }
 
-  const displayItems: BannerItem[] =
-    banners.length > 0
-      ? banners
-      : fallbackImages.map(img => ({
-          id: `fallback-${img.id}`,
-          localSource: img.source,
-        }));
+  const displayItems: BannerItem[] = banners;
 
   if (displayItems.length === 0) {
     return null;
